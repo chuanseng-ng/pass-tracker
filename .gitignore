@@ -1,0 +1,22 @@
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# The group's real spreadsheet (and any export of it) must never be committed
+*.xlsx
+*.xls
+*.csv
+
+# Supabase CLI working files
+supabase/.temp/
+supabase/.branches/
+
+# Test and editor output
+coverage/
+e2e/screens/
+.DS_Store

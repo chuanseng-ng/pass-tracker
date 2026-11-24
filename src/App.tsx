@@ -1,0 +1,51 @@
+import { Route, Routes, useParams } from 'react-router-dom';
+import type { DataApi } from './data/api';
+import { GymForm } from './screens/GymForm';
+import { History } from './screens/History';
+import { Home } from './screens/Home';
+import { Landing } from './screens/Landing';
+import { Overview } from './screens/Overview';
+import { PurchaseForm } from './screens/PurchaseForm';
+import { RepaymentForm } from './screens/RepaymentForm';
+import { Settings } from './screens/Settings';
+import { Settle } from './screens/Settle';
+import { UseForm } from './screens/UseForm';
+import { GroupProvider } from './state/GroupContext';
+
+function GroupRoutes({ api }: { api: DataApi }) {
+  const { token = '' } = useParams();
+  return (
+    <GroupProvider token={token} api={api} key={token}>
+      <Routes>
+        <Route index element={<Home />} />
+        <Route path="overview" element={<Overview />} />
+        <Route path="use" element={<UseForm />} />
+        <Route path="use/:id" element={<UseForm />} />
+        <Route path="purchase" element={<PurchaseForm />} />
+        <Route path="purchase/:id" element={<PurchaseForm />} />
+        <Route path="history" element={<History />} />
+        <Route path="settle" element={<Settle />} />
+        <Route path="repay" element={<RepaymentForm />} />
+        <Route path="repay/:id" element={<RepaymentForm />} />
+        <Route path="settings" element={<Settings />} />
+        <Route path="settings/gym/new" element={<GymForm />} />
+        <Route path="settings/gym/:id" element={<GymForm />} />
+        <Route path="*" element={<Home />} />
+      </Routes>
+    </GroupProvider>
+  );
+}
+
+/** The whole app. The data backend is passed in so tests can supply their own. */
+export function App({ api, localOnly = false }: { api: DataApi; localOnly?: boolean }) {
+  return (
+    <>
+      {localOnly && <div className="banner">Development mode: data is stored only in this browser.</div>}
+      <Routes>
+        <Route path="/" element={<Landing api={api} localOnly={localOnly} />} />
+        <Route path="/g/:token/*" element={<GroupRoutes api={api} />} />
+        <Route path="*" element={<Landing api={api} localOnly={localOnly} />} />
+      </Routes>
+    </>
+  );
+}

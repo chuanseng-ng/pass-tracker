@@ -1,0 +1,211 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { addDays } from '../core/ledger';
+import { todayISO } from '../lib/dates';
+import { makeGroup, type TestGroup } from '../test/harness';
+
+const today = todayISO();
+const lastMonth = addDays(today, -30);
+let group: TestGroup;
+
+/** Ana buys Boulder Hall passes a month ago; priced unless `price` is null. */
+function anaBuys(passes: number, price: number | null = passes * 1745, gym = 'Boulder Hall') {
+  return group.api.savePurchase(group.token, {
+    gym_id: group.ids[gym],
+    outlet_id: null,
+    owner_id: group.ids['Ana'],
+    purchased_on: lastMonth,
+    pass_count: passes,
+    total_price_cents: price,
+    expires_on: null,
+  });
+}
+
+const radio = (name: string) => screen.getByRole('radio', { name });
+const saveButton = () => screen.getByRole('button', { name: 'Save use' });
+
+beforeEach(async () => {
+  group = await makeGroup();
+});
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+describe('Log a use', () => {
+  it('offers only members who hold passes at the gym, with their remaining count', async () => {
+    await anaBuys(10);
+    group.open('/use');
+    expect(await screen.findByRole('radio', { name: 'Ana · 10 left' })).toBeChecked();
+    expect(screen.queryByRole('radio', { name: /^Ben ·/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Ben, Cho have no Boulder Hall passes/)).toBeInTheDocument();
+    // Everyone can be the climber.
+    expect(radio('Ben')).toBeInTheDocument();
+    expect(radio('Cho')).toBeInTheDocument();
+  });
+
+  it('defaults to today, one pass, and the viewer as the climber', async () => {
+    await anaBuys(10);
+    group.open('/use');
+    await screen.findByRole('heading', { name: 'Log a use' });
+    expect(screen.getByLabelText('Date')).toHaveValue(today);
+    expect(within(screen.getByRole('group', { name: 'Passes' })).getByText('1')).toBeInTheDocument();
+    expect(radio('Ana')).toBeChecked();
+    expect(screen.getByRole('status')).toHaveTextContent('Ana is using their own pass. Nobody owes anything.');
+  });
+
+  it('shows what the climber will owe, and updates it as the count changes', async () => {
+    const user = userEvent.setup();
+    await anaBuys(10);
+    group.open('/use');
+    await user.click(await screen.findByRole('radio', { name: 'Ben' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Ben will owe Ana S$17.45 for this pass.');
+    await user.click(screen.getByRole('button', { name: 'One more pass' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Ben will owe Ana S$34.90 for these 2 passes.');
+    await user.click(screen.getByRole('button', { name: 'One fewer pass' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Ben will owe Ana S$17.45 for this pass.');
+    expect(screen.getByRole('button', { name: 'One fewer pass' })).toBeDisabled();
+  });
+
+  it('says so when the batch has no price yet', async () => {
+    const user = userEvent.setup();
+    await anaBuys(4, null);
+    group.open('/use');
+    await user.click(await screen.findByRole('radio', { name: 'Ben' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Ben will owe Ana for this pass, but the price of that batch isn’t set yet',
+    );
+    expect(saveButton()).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('saves the use and goes back to Home', async () => {
+    const user = userEvent.setup();
+    await anaBuys(10);
+    group.open('/use');
+    await user.click(await screen.findByRole('radio', { name: 'West' }));
+    await user.click(radio('Cho'));
+    await user.click(screen.getByRole('button', { name: 'One more pass' }));
+    await user.click(saveButton());
+
+    expect(await screen.findByRole('heading', { name: 'My passes' })).toBeInTheDocument();
+    const { uses } = await group.data();
+    expect(uses).toHaveLength(1);
+    expect(uses[0]).toMatchObject({
+      gym_id: group.ids['Boulder Hall'],
+      outlet_id: group.ids['West'],
+      owner_id: group.ids['Ana'],
+      used_by_id: group.ids['Cho'],
+      used_on: today,
+      pass_count: 2,
+    });
+    expect(screen.getByText('from Cho')).toBeInTheDocument();
+  });
+
+  it('blocks a use for more passes than the owner has, and says why', async () => {
+    const user = userEvent.setup();
+    await anaBuys(2);
+    group.open('/use');
+    await screen.findByRole('radio', { name: 'Ana · 2 left' });
+    await user.click(screen.getByRole('button', { name: 'One more pass' }));
+    expect(saveButton()).not.toHaveAttribute('aria-disabled', 'true');
+    await user.click(screen.getByRole('button', { name: 'One more pass' }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Ana has only 2 Boulder Hall passes available on',
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('so 3 passes can’t be logged');
+    expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
+    await user.click(saveButton());
+    expect((await group.data()).uses).toHaveLength(0);
+    expect(screen.getByRole('heading', { name: 'Log a use' })).toBeInTheDocument();
+  });
+
+  it('blocks a use dated before the passes were bought', async () => {
+    await anaBuys(5);
+    group.open('/use');
+    await screen.findByRole('radio', { name: 'Ana · 5 left' });
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: addDays(lastMonth, -1) } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Ana has no Boulder Hall passes available on');
+    expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('cannot save when nobody holds passes at the gym any more', async () => {
+    await anaBuys(1);
+    await group.api.saveUse(group.token, {
+      gym_id: group.ids['Boulder Hall'],
+      outlet_id: null,
+      owner_id: group.ids['Ana'],
+      used_by_id: group.ids['Ben'],
+      used_on: today,
+      pass_count: 1,
+    });
+    // Ana has nothing left today, so start from a link that preselects her.
+    group.open(`/use?owner=${group.ids['Ana']}`);
+    await screen.findByRole('heading', { name: 'Log a use' });
+    expect(screen.getByText('Nobody has Boulder Hall passes right now.')).toBeInTheDocument();
+    expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('asks for an owner when the viewer holds no passes at the gym', async () => {
+    const user = userEvent.setup();
+    await anaBuys(3);
+    group.open('/use', 'Ben');
+    expect(await screen.findByRole('radio', { name: 'Ana · 3 left' })).not.toBeChecked();
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose whose pass was used.');
+    expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
+    await user.click(radio('Ana · 3 left'));
+    expect(screen.getByRole('status')).toHaveTextContent('Ben will owe Ana S$17.45 for this pass.');
+  });
+
+  it('offers a new purchase that comes back to this form', async () => {
+    group.open('/use');
+    await screen.findByRole('heading', { name: 'Log a use' });
+    expect(screen.getByText('Nobody has Boulder Hall passes right now.')).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: 'New purchase: buy passes and use them now' });
+    expect(link.getAttribute('href')).toContain('/purchase?return=use');
+    expect(link.getAttribute('href')).toContain(`gym=${group.ids['Boulder Hall']}`);
+  });
+
+  it('pre-fills gym, outlet and owner from the viewer’s last entry', async () => {
+    await anaBuys(10);
+    await anaBuys(6, 12000, 'Cliff Lab');
+    await group.api.saveUse(group.token, {
+      gym_id: group.ids['Cliff Lab'],
+      outlet_id: group.ids['Quay'],
+      owner_id: group.ids['Ana'],
+      used_by_id: group.ids['Ana'],
+      used_on: lastMonth,
+      pass_count: 1,
+    });
+    group.open('/use');
+    expect(await screen.findByRole('radio', { name: 'Cliff Lab' })).toBeChecked();
+    expect(radio('Quay')).toBeChecked();
+    expect(radio('Ana · 5 left')).toBeChecked();
+  });
+
+  it('edits an existing use without counting it twice, and can delete it', async () => {
+    const user = userEvent.setup();
+    await anaBuys(2);
+    const use = await group.api.saveUse(group.token, {
+      gym_id: group.ids['Boulder Hall'],
+      outlet_id: null,
+      owner_id: group.ids['Ana'],
+      used_by_id: group.ids['Ben'],
+      used_on: today,
+      pass_count: 2,
+    });
+    group.open(`/use/${use.id}`);
+    expect(await screen.findByRole('heading', { name: 'Edit use' })).toBeInTheDocument();
+    // Both passes are still "available" to this use while editing it.
+    expect(radio('Ana · 2 left')).toBeChecked();
+    expect(screen.getByRole('status')).toHaveTextContent('Ben will owe Ana S$34.90 for these 2 passes.');
+
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await user.click(screen.getByRole('button', { name: 'Delete this use' }));
+    await waitFor(async () => expect((await group.data()).uses).toHaveLength(0));
+    expect(await screen.findByRole('heading', { name: 'History' })).toBeInTheDocument();
+  });
+});

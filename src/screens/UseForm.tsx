@@ -1,0 +1,290 @@
+import { useMemo, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { GymChoice } from '../components/GymChoice';
+import { Choice, HeaderLink, Note, Screen, TextField, friendlyError } from '../components/ui';
+import { balanceFor, computeLedger, previewUse, type Ledger, type UsePreview } from '../core/ledger';
+import { formatDate, isISODate, plural } from '../lib/dates';
+import { formatCents } from '../lib/money';
+import { useGroup } from '../state/GroupContext';
+
+/** The live note under the form: what saving this use would mean. */
+export function describeUse(
+  preview: UsePreview,
+  f: { owner: string; climber: string; gym: string; count: number; date: string; sameMember: boolean; currency: string },
+): { tone: 'info' | 'warning'; text: string } {
+  if (preview.ownShortfall > 0) {
+    const has =
+      preview.drawn === 0
+        ? `${f.owner} has no ${f.gym} passes available on ${formatDate(f.date)}`
+        : `${f.owner} has only ${plural(preview.drawn, `${f.gym} pass`)} available on ${formatDate(f.date)}`;
+    return {
+      tone: 'warning',
+      text: `${has}, so ${plural(f.count, 'pass')} can’t be logged. Lower the count, pick another pass, or add a purchase first.`,
+    };
+  }
+  if (preview.otherShortfall > 0) {
+    return {
+      tone: 'warning',
+      text: `Logging this on ${formatDate(f.date)} would leave a later use ${plural(preview.otherShortfall, 'pass')} short. Check the date, or add a purchase first.`,
+    };
+  }
+  if (f.sameMember) {
+    return { tone: 'info', text: `${f.owner} is using their own ${f.count === 1 ? 'pass' : 'passes'}. Nobody owes anything.` };
+  }
+  const these = f.count === 1 ? 'this pass' : `these ${f.count} passes`;
+  if (preview.unpricedPasses === 0) {
+    return { tone: 'info', text: `${f.climber} will owe ${f.owner} ${formatCents(preview.costCents, f.currency)} for ${these}.` };
+  }
+  if (preview.unpricedPasses === f.count) {
+    return {
+      tone: 'warning',
+      text: `${f.climber} will owe ${f.owner} for ${these}, but the price of that batch isn’t set yet, so the amount can’t be worked out. Set it later from Settle up.`,
+    };
+  }
+  return {
+    tone: 'warning',
+    text: `${f.climber} will owe ${f.owner} ${formatCents(preview.costCents, f.currency)} for ${plural(f.count - preview.unpricedPasses, 'pass')}. The other ${plural(preview.unpricedPasses, 'pass')} come from a batch with no price set yet.`,
+  };
+}
+
+export function UseForm() {
+  const { token, data, ledger, today, viewer, mutate, activeMembers, outletsOf, memberName, gymName } = useGroup();
+  const { id } = useParams();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const base = `/g/${token}`;
+  const editing = id ? data.uses.find((u) => u.id === id) : undefined;
+
+  // When editing, balances are shown as if this use had not happened yet.
+  const baseLedger: Ledger = useMemo(
+    () => (editing ? computeLedger({ ...data, uses: data.uses.filter((u) => u.id !== editing.id) }, today) : ledger),
+    [data, editing, ledger, today],
+  );
+  const remaining = (memberId: string, gymId: string) => balanceFor(baseLedger, memberId, gymId).remaining;
+  const holders = (gymId: string) => data.members.filter((m) => remaining(m.id, gymId) > 0);
+  /** Keep the wanted owner if they hold passes here; otherwise fall back to the viewer, or nobody. */
+  const ownerFor = (gymId: string, wanted: string | null | undefined): string => {
+    const ids = holders(gymId).map((m) => m.id);
+    if (wanted && ids.includes(wanted)) return wanted;
+    return viewer && ids.includes(viewer.id) ? viewer.id : '';
+  };
+  const outletFor = (gymId: string, wanted: string | null | undefined): string | null => {
+    const outlets = outletsOf(gymId);
+    if (wanted && outlets.some((o) => o.id === wanted)) return wanted;
+    return outlets.length === 1 ? outlets[0].id : null;
+  };
+
+  const [form, setForm] = useState(() => {
+    if (editing) {
+      return {
+        gymId: editing.gym_id,
+        outletId: editing.outlet_id,
+        ownerId: editing.owner_id,
+        climberId: editing.used_by_id,
+        count: editing.pass_count,
+        date: editing.used_on,
+      };
+    }
+    // Pre-fill from this person's most recent entry.
+    const last = viewer
+      ? [...data.uses].filter((u) => u.used_by_id === viewer.id).sort((a, b) => (a.created_at < b.created_at ? -1 : 1)).at(-1)
+      : undefined;
+    const anyGymWithPasses = data.gyms.find((g) => viewer && remaining(viewer.id, g.id) > 0) ?? data.gyms.find((g) => holders(g.id).length > 0);
+    const gymId = params.get('gym') ?? last?.gym_id ?? anyGymWithPasses?.id ?? data.gyms[0]?.id ?? '';
+    return {
+      gymId,
+      outletId: outletFor(gymId, params.get('outlet') ?? (last?.gym_id === gymId ? last.outlet_id : null)),
+      ownerId: ownerFor(gymId, params.get('owner') ?? last?.owner_id),
+      climberId: params.get('climber') ?? viewer?.id ?? '',
+      count: Math.max(1, Number(params.get('count')) || 1),
+      date: params.get('date') ?? today,
+    };
+  });
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  if (id && !editing) {
+    return (
+      <Screen title="Entry not found" base={base} action={<HeaderLink to={`${base}/history`}>Back</HeaderLink>}>
+        <p className="muted">This use no longer exists. Someone may have deleted it.</p>
+      </Screen>
+    );
+  }
+
+  const { gymId, outletId, ownerId, climberId, count, date } = form;
+  const owners = holders(gymId);
+  const withoutPasses = activeMembers.filter((m) => !owners.some((o) => o.id === m.id));
+  const climbers = data.members.filter((m) => m.active || m.id === climberId);
+  const dateOk = isISODate(date);
+  const ready = Boolean(gymId && ownerId && climberId && dateOk);
+  const preview = ready
+    ? previewUse(data, { id: editing?.id, gym_id: gymId, owner_id: ownerId, used_by_id: climberId, used_on: date, pass_count: count }, today)
+    : null;
+  const note =
+    preview &&
+    describeUse(preview, {
+      owner: memberName(ownerId),
+      climber: memberName(climberId),
+      gym: gymName(gymId),
+      count,
+      date,
+      sameMember: ownerId === climberId,
+      currency: data.group.currency,
+    });
+
+  const missing = !gymId
+    ? 'Choose a gym.'
+    : !ownerId
+      ? owners.length === 0
+        ? `Nobody has ${gymName(gymId)} passes right now. Add a purchase first.`
+        : 'Choose whose pass was used.'
+      : !climberId
+        ? 'Choose who climbed.'
+        : !dateOk
+          ? 'Enter the date.'
+          : null;
+  const canSave = ready && preview?.ok === true && !saving;
+
+  const purchaseLink =
+    `${base}/purchase?` +
+    new URLSearchParams({
+      return: 'use',
+      gym: gymId,
+      ...(outletId ? { outlet: outletId } : {}),
+      ...(climberId ? { climber: climberId } : {}),
+      count: String(count),
+      date,
+    }).toString();
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!canSave) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await mutate((api, t) =>
+        api.saveUse(t, {
+          id: editing?.id,
+          gym_id: gymId,
+          outlet_id: outletId,
+          owner_id: ownerId,
+          used_by_id: climberId,
+          used_on: date,
+          pass_count: count,
+        }),
+      );
+      navigate(editing ? `${base}/history` : base);
+    } catch (e) {
+      setError(friendlyError(e));
+      setSaving(false);
+    }
+  }
+
+  async function remove() {
+    if (!editing || !window.confirm('Delete this use? Balances and amounts owed will be recalculated.')) return;
+    setSaving(true);
+    try {
+      await mutate((api, t) => api.deleteUse(t, editing.id));
+      navigate(`${base}/history`);
+    } catch (e) {
+      setError(friendlyError(e));
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="app" onSubmit={submit} noValidate>
+      <header className="header">
+        <h1>{editing ? 'Edit use' : 'Log a use'}</h1>
+        <HeaderLink to={editing ? `${base}/history` : base}>Cancel</HeaderLink>
+      </header>
+      <main className="page form">
+        <GymChoice
+          gyms={data.gyms}
+          value={gymId}
+          first={(g) => holders(g).length > 0}
+          onChange={(g) => setForm({ ...form, gymId: g, outletId: outletFor(g, null), ownerId: ownerFor(g, ownerId) })}
+        />
+
+        {outletsOf(gymId).length > 0 && (
+          <Choice
+            label="Outlet"
+            options={outletsOf(gymId).map((o) => ({ value: o.id, label: o.name }))}
+            value={outletId}
+            onChange={(o) => setForm({ ...form, outletId: o })}
+          />
+        )}
+
+        <div className="field">
+          <Choice
+            label="Whose pass"
+            layout="grid3"
+            tall
+            options={owners.map((m) => ({ value: m.id, label: `${m.name} · ${remaining(m.id, gymId)} left` }))}
+            value={ownerId}
+            onChange={(o) => setForm({ ...form, ownerId: o })}
+            empty={gymId ? `Nobody has ${gymName(gymId)} passes right now.` : undefined}
+          />
+          {gymId && !editing && (
+            <>
+              <Link className="btn btn-dashed" to={purchaseLink}>
+                New purchase: buy passes and use them now
+              </Link>
+              {withoutPasses.length > 0 && owners.length > 0 && (
+                <p className="hint">
+                  {withoutPasses.map((m) => m.name).join(', ')} {withoutPasses.length === 1 ? 'has' : 'have'} no{' '}
+                  {gymName(gymId)} passes. A new purchase returns here with the buyer selected.
+                </p>
+              )}
+            </>
+          )}
+        </div>
+
+        <Choice
+          label="Who climbed"
+          layout="grid4"
+          options={climbers.map((m) => ({ value: m.id, label: m.name }))}
+          value={climberId}
+          onChange={(c) => setForm({ ...form, climberId: c })}
+        />
+
+        <div className="two-col">
+          <div className="field">
+            <div className="label" id="passes-label">
+              Passes
+            </div>
+            <div className="stepper" role="group" aria-labelledby="passes-label">
+              <button type="button" aria-label="One fewer pass" disabled={count <= 1} onClick={() => setForm({ ...form, count: count - 1 })}>
+                −
+              </button>
+              <span className="stepper-value" aria-live="polite">
+                {count}
+              </span>
+              <button type="button" aria-label="One more pass" onClick={() => setForm({ ...form, count: count + 1 })}>
+                +
+              </button>
+            </div>
+          </div>
+          <TextField label="Date" type="date" value={date} onChange={(d) => setForm({ ...form, date: d })} />
+        </div>
+
+        {note && <Note tone={note.tone}>{note.text}</Note>}
+        {!note && missing && <Note tone="warning">{missing}</Note>}
+        {error && <Note tone="warning">{error}</Note>}
+
+        {editing && (
+          <button type="button" className="btn btn-danger" onClick={remove} disabled={saving}>
+            Delete this use
+          </button>
+        )}
+      </main>
+      <div className="bottom">
+        <div className="footer">
+          <button type="submit" className="btn btn-primary" aria-disabled={!canSave}>
+            {saving ? 'Saving…' : editing ? 'Save changes' : 'Save use'}
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+}

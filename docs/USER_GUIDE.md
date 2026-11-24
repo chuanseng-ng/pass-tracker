@@ -1,0 +1,191 @@
+# Pass tracker: user guide
+
+Pass tracker keeps track of the multi-entry climbing passes your group shares:
+who bought them, who used them, how many are left, when they expire, and who
+owes whom.
+
+The pictures in this guide use a made-up group.
+
+## Before you start: the link is the key
+
+There are no accounts or passwords. Your group has one long link. **Anyone who
+has the link can see everything and can add, change or delete entries.** Only
+share it with the people in your group, and treat it like a house key.
+
+The app also cannot tell who is making a change. It trusts whoever opens the
+link.
+
+## Opening the group and picking your name
+
+1. Open the group link on your phone.
+2. The first time, you are asked **Who are you?** Tap your name.
+
+Your phone remembers the choice. It decides what "my passes" means on Home and
+who is filled in by default on forms. To switch, tap **Viewing as …** at the
+top of Home. Picking a name is a convenience, not a login: you can still log
+entries for other people.
+
+You can add the page to your home screen from your browser's menu so it opens
+like an app.
+
+## Home: your passes
+
+![Home](images/1-home.png)
+
+- **You are owed / You owe**: your totals across everyone, and with whom.
+  "plus 1 pass not priced yet" means there is also a pass whose cost can't be
+  worked out yet (see [Price not set](#price-not-set)).
+- **Expiring soon**: your batches of passes that expire within 90 days.
+- **Balances**: for each gym, how many of your passes are left out of all you
+  have bought there, and the next expiry date. "Show … gyms with no passes"
+  lists the rest.
+- **Log a use** and **Add purchase** are the two things you will do most.
+
+## Logging a use
+
+Tap **Log a use** whenever passes are used.
+
+![Log a use](images/2-log-use.png)
+
+1. **Gym** and **Outlet**: where you climbed.
+2. **Whose pass**: only people who have passes at that gym are shown, with how
+   many each has left.
+3. **Who climbed**: the person who used the pass.
+4. **Passes**: how many (use − and +).
+5. **Date**: today unless you change it.
+
+The form starts from your last entry, so often you only need to check it and
+save.
+
+**Using someone else's pass.** Choose their name under *Whose pass* and yours
+under *Who climbed*. The note at the bottom tells you what that means, for
+example "Ben will owe Ana S$34.90 for these 2 passes." Saving adds that amount
+to what is owed. If the owner uses their own pass, nobody owes anything.
+
+**Not enough passes.** If the owner does not have enough passes on that date,
+the note explains why and Save is switched off. Lower the count, pick another
+person's pass, or add a purchase first. The same happens if you date a use
+before the passes were bought, or after they expired.
+
+**Buying and using on the same visit.** If nobody has passes at that gym, or
+someone buys new ones at the counter, tap **New purchase: buy passes and use
+them now**. Fill in the purchase and save; you come back to the use form with
+the buyer already selected under *Whose pass*.
+
+## Adding a purchase
+
+Tap **Add purchase** when someone buys a batch of passes.
+
+![Add purchase](images/3-add-purchase.png)
+
+1. **Gym** and **Bought at** (the outlet).
+2. **Paid by**: this person owns the passes.
+3. **Number of passes** and **Total paid**. The app shows the price per pass;
+   that is what others repay when they use one.
+4. **Bought on** and **Expires on**. If the gym has a default validity, the
+   expiry is filled in for you; change it if this batch is different.
+
+You may leave **Total paid** or **Expires on** blank if you don't know them
+yet, and fill them in later from History.
+
+## How expiry works
+
+- Each purchase is a separate batch with its own expiry date.
+- When a pass is used, it comes from the owner's batch that **expires
+  soonest**. Batches with no expiry date are used last.
+- A batch can still be used on its expiry date. From the next day, any passes
+  left in it are **lost to the owner**: they disappear from the balance, and
+  nobody else is charged for them. Home shows them as "expired unused".
+
+## Group overview
+
+From Home, tap **Group overview** to see every gym: total passes left out of
+total bought, and how the remaining passes split between people.
+
+![Group overview](images/7-group-overview.png)
+
+## Money: who owes whom
+
+- Every time someone uses a pass that belongs to someone else, they owe the
+  owner the per-pass price of the batch it came from (total paid ÷ number of
+  passes).
+- Amounts are **netted per pair**. If Ana owes Ben S$20 and Ben owes Ana S$5,
+  the app shows only "Ana owes Ben S$15".
+- Fractions of a cent are kept while adding up; only the final figure for each
+  pair is rounded to the cent.
+
+### Settle up
+
+![Settle up](images/5-settle-up.png)
+
+**Outstanding** lists each pair with money between them and how the figure was
+reached. When someone pays, tap **Record repayment**, check who paid whom and
+the amount, and save. Paying part of what is owed is fine; the rest stays
+outstanding. If someone pays more than they owed, the difference shows as owed
+back to them.
+
+**Recent repayments** are listed below. Tap one to correct or delete it.
+
+Pass tracker only records repayments. It does not move money; pay each other
+however you normally do.
+
+### Price not set
+
+A purchase saved without a total has no per-pass price. If someone else uses a
+pass from it, the app knows a pass is owed but not how much. It shows the
+number of passes and "Price not set for this batch" instead of an amount.
+
+To fix it, tap **Set batch price** on Settle up (or open the purchase from
+History), enter the total paid, and save. The amount owed is worked out
+straight away.
+
+Purchases brought over from the old spreadsheet have no price or expiry
+unless someone adds them.
+
+## History: checking and correcting entries
+
+![History](images/4-history.png)
+
+History lists every use and purchase, newest first, grouped by month. Use the
+three filters at the top to narrow it by person, gym, or type. Purchases are
+tinted and say when the price or expiry is not set.
+
+Tap any entry to **edit** it or **delete** it. Nothing is locked in: balances
+and amounts owed are always worked out again from what is in History, so a
+correction takes effect everywhere at once.
+
+If a use is marked "more than were available", it was logged for more passes
+than the owner had on that date. Check the date and count, or add the missing
+purchase.
+
+## Settings
+
+![Settings](images/6-settings.png)
+
+- **Members**: tap **Add member** to add someone. Tap a name to rename them or
+  to deactivate them. Deactivated people no longer appear in the pickers, but
+  their history and anything owed stay. You can reactivate them the same way.
+- **Gyms**: tap a gym to change its name, its outlets, or its **default
+  validity** (how many days a new batch lasts, used to fill in the expiry date
+  on new purchases). Tap **Add a gym** for a new one. A gym or outlet that
+  already has entries can't be deleted.
+- **Share link**: tap **Copy link** to send the group link to someone. See the
+  warning at the top of this guide.
+- **Currency**: Singapore dollars. This can't be changed at the moment.
+- **Export everything as CSV**: downloads all purchases, uses and repayments
+  as one file you can open in a spreadsheet, for your own backup.
+
+## Starting a new group
+
+Open the app's start page (the address without `/g/…`), enter a group name and
+the people in it, and tap **Create group**. You are shown the group's link:
+copy it and send it to the others. Keep it somewhere safe. There is no way to
+look it up again if everyone loses it.
+
+## Current limits
+
+- Anyone with the link can view and edit everything. There are no individual
+  logins yet.
+- The app does not record who made a change.
+- One currency (SGD).
+- You need an internet connection to see or save entries.

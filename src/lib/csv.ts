@@ -1,0 +1,51 @@
+import type { GroupData } from '../core/ledger';
+
+function cell(value: string | number | null): string {
+  if (value === null) return '';
+  let text = String(value);
+  // Stop spreadsheet apps from treating a name like "=SUM(..)" as a formula.
+  if (/^[=+\-@\t\r]/.test(text) && typeof value === 'string') text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+const amount = (cents: number | null): string | null => (cents === null ? null : (cents / 100).toFixed(2));
+
+/**
+ * Everything the group has entered, as one CSV: a row per purchase, use and
+ * repayment, oldest first. Blank cells mean "not applicable" or "not set".
+ */
+export function buildCsv(data: GroupData): string {
+  const member = new Map(data.members.map((m) => [m.id, m.name]));
+  const gym = new Map(data.gyms.map((g) => [g.id, g.name]));
+  const outlet = new Map(data.outlets.map((o) => [o.id, o.name]));
+  const name = (map: Map<string, string>, id: string | null) => (id ? (map.get(id) ?? '') : null);
+
+  const header = ['type', 'date', 'gym', 'outlet', 'pass_owner', 'used_by', 'passes', 'total_price', 'expires_on', 'paid_from', 'paid_to', 'amount', 'currency'];
+  const rows: { date: string; created: string; cells: (string | number | null)[] }[] = [];
+  const currency = data.group.currency;
+
+  for (const p of data.purchases) {
+    rows.push({
+      date: p.purchased_on,
+      created: p.created_at,
+      cells: ['purchase', p.purchased_on, name(gym, p.gym_id), name(outlet, p.outlet_id), name(member, p.owner_id), null, p.pass_count, amount(p.total_price_cents), p.expires_on, null, null, null, currency],
+    });
+  }
+  for (const u of data.uses) {
+    rows.push({
+      date: u.used_on,
+      created: u.created_at,
+      cells: ['use', u.used_on, name(gym, u.gym_id), name(outlet, u.outlet_id), name(member, u.owner_id), name(member, u.used_by_id), u.pass_count, null, null, null, null, null, currency],
+    });
+  }
+  for (const r of data.repayments) {
+    rows.push({
+      date: r.paid_on,
+      created: r.created_at,
+      cells: ['repayment', r.paid_on, null, null, null, null, null, null, null, name(member, r.from_member_id), name(member, r.to_member_id), amount(r.amount_cents), currency],
+    });
+  }
+  rows.sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1) : a.created < b.created ? -1 : 1));
+
+  return [header, ...rows.map((r) => r.cells)].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
+}
