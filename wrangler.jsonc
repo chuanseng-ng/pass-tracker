@@ -1,0 +1,11 @@
+// Cloudflare Workers static hosting. See docs/DEPLOYMENT.md.
+// `npm run build` writes the site to dist/; `npx wrangler deploy` publishes it.
+{
+  "name": "pass-tracker",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    // Group links look like /g/<token>; serve index.html for any unknown path.
+    "not_found_handling": "single-page-application"
+  }
+}

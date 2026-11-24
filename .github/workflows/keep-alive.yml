@@ -1,0 +1,36 @@
+name: Keep Supabase awake
+
+# Supabase pauses free-plan projects after about a week of low database
+# activity. This makes one small database call twice a week so the project
+# stays active even when nobody opens the app. See docs/DEPLOYMENT.md.
+#
+# Needs two repository secrets: SUPABASE_URL and SUPABASE_ANON_KEY.
+# Until they are set, the job reports that and succeeds without calling anything.
+
+on:
+  schedule:
+    - cron: '17 3 * * 1,4' # Mondays and Thursdays, 03:17 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call keep_alive()
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::notice::SUPABASE_URL / SUPABASE_ANON_KEY secrets are not set; nothing was pinged."
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error --max-time 30 --retry 3 --retry-delay 10 \
+            -X POST "${SUPABASE_URL%/}/rest/v1/rpc/keep_alive" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{}'
+          echo

@@ -243,6 +243,17 @@ select pg_temp.check_true(
      and (p.proname in ('create_group', 'get_group_data') or p.proname ~ '^(save|delete)_')),
   'all 14 API functions are SECURITY DEFINER with an empty search_path');
 
+-- 9. The keep-alive function: callable by the anonymous role, reveals nothing.
+select pg_temp.check_true(
+  (select count(*) = 1 and bool_and(p.prosecdef) and bool_and(p.proconfig @> array['search_path=""'])
+     and bool_and(has_function_privilege('anon', p.oid, 'execute'))
+   from pg_proc p
+   where p.pronamespace = 'public'::regnamespace and p.proname = 'keep_alive'),
+  'keep_alive is SECURITY DEFINER with an empty search_path and executable by anon');
+set local role anon;
+select pg_temp.check_true((select public.keep_alive() is not null), 'anon can call keep_alive and gets a timestamp');
+reset role;
+
 rollback;
 \o
 

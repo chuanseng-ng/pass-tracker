@@ -154,18 +154,25 @@ PASS_TRACKER_WORKBOOK=... PASS_TRACKER_TEST_DATABASE_URL=postgres://... npm test
 
 That test is skipped when the variable is not set.
 
-## Deploying later
+## Deploying
 
-Nothing is deployed yet. It will need:
+Step-by-step instructions are in **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**:
+creating the Supabase project, applying the migrations, publishing the site to
+Cloudflare, importing the spreadsheet, and the scheduled keep-alive.
 
-1. **A Supabase project.** Apply the migration (`npx supabase link` then
-   `npx supabase db push`). Take the project URL and anon key from the
-   project's API settings.
-2. **A static host** (Netlify, Vercel, Cloudflare Pages, GitHub Pages or
-   similar). Build with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` set,
-   publish `dist/`, and configure a single-page-app fallback so every path
-   serves `index.html` (group links look like `/g/<token>`). HTTPS is required
-   for the PWA to be installable.
+In short:
+
+- **Database**: a Supabase project with `supabase/migrations/` applied
+  (`npx supabase link`, then `npx supabase db push`).
+- **Website**: `npm run build` with `VITE_SUPABASE_URL` and
+  `VITE_SUPABASE_ANON_KEY` set, then `npx wrangler deploy`. `wrangler.jsonc`
+  publishes `dist/` with a single-page-app fallback (group links look like
+  `/g/<token>`), `public/_headers` sets caching and security headers, and
+  `.nvmrc` pins Node 22 for hosted builds.
+- **Keep-alive**: `.github/workflows/keep-alive.yml` calls the
+  `keep_alive()` database function twice a week so a free-plan Supabase
+  project is not paused for inactivity. It needs the `SUPABASE_URL` and
+  `SUPABASE_ANON_KEY` repository secrets and does nothing until they are set.
 
 Until logins are added, the share link is the only protection: anyone who has
 it can read and change that group's data.

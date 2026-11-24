@@ -12,7 +12,8 @@ dist/
 *.xls
 *.csv
 
-# Supabase CLI working files
+# Supabase and Cloudflare CLI working files
+.wrangler/
 supabase/.temp/
 supabase/.branches/
 
