@@ -21,7 +21,9 @@ const OUT = process.env.SCREENS_DIR ?? 'e2e/screens';
 mkdirSync(OUT, { recursive: true });
 
 const browser = await chromium.launch();
-const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'en-SG' });
+// COLOR_SCHEME=dark runs the same walk-through with the device set to dark mode.
+const colorScheme = process.env.COLOR_SCHEME === 'dark' ? 'dark' : 'light';
+const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'en-SG', colorScheme });
 const page = await context.newPage();
 page.setDefaultTimeout(10_000);
 const problems = [];

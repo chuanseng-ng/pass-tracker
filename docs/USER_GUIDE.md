@@ -172,6 +172,10 @@ purchase.
 - **Share link**: tap **Copy link** to send the group link to someone. See the
   warning at the top of this guide.
 - **Currency**: Singapore dollars. This can't be changed at the moment.
+- **Appearance** (under **This device**): choose **System**, **Light** or
+  **Dark**. System follows your phone or computer's own light/dark setting and
+  is the default. The choice is remembered on that device only, so everyone in
+  the group can pick their own.
 - **Export everything as CSV**: downloads all purchases, uses and repayments
   as one file you can open in a spreadsheet, for your own backup.
 

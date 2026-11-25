@@ -15,8 +15,71 @@
   --warn: #8a4205;
   --warn-ink: #3d2103;
   --danger: #a11a1a;
+  --on-accent: #ffffff;
+  --disabled-bg: #c9cec6;
+  --disabled-ink: #3c4540;
+  --faint: #9aa39d;
+  --row-hover: #fafbf9;
   --display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
   color-scheme: light;
+}
+
+/*
+ * Dark palette. It is written twice on purpose: once for "follow the device"
+ * (no data-theme attribute, device set to dark) and once for an explicit
+ * choice in Settings (data-theme="dark"). data-theme="light" keeps the light
+ * palette above even on a dark device. Keep the two blocks identical;
+ * src/lib/theme.test.ts checks that every token appears in both.
+ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --ground: #121613;
+    --ink: #e8ece8;
+    --muted: #a3ada6;
+    --accent: #8fb0ff;
+    --accent-dark: #b9cdff;
+    --accent-soft: #1e2a4a;
+    --card: #1b211d;
+    --line: #2a322d;
+    --line-strong: #3d4841;
+    --dash: #6f7a73;
+    --chip: #262d28;
+    --warn-bg: #3a2a12;
+    --warn-line: #6b4a1c;
+    --warn: #f2b46b;
+    --warn-ink: #ffe2bd;
+    --danger: #ff8f8f;
+    --on-accent: #0b1533;
+    --disabled-bg: #2f3732;
+    --disabled-ink: #8d978f;
+    --faint: #5d675f;
+    --row-hover: #212823;
+    color-scheme: dark;
+  }
+}
+:root[data-theme='dark'] {
+  --ground: #121613;
+  --ink: #e8ece8;
+  --muted: #a3ada6;
+  --accent: #8fb0ff;
+  --accent-dark: #b9cdff;
+  --accent-soft: #1e2a4a;
+  --card: #1b211d;
+  --line: #2a322d;
+  --line-strong: #3d4841;
+  --dash: #6f7a73;
+  --chip: #262d28;
+  --warn-bg: #3a2a12;
+  --warn-line: #6b4a1c;
+  --warn: #f2b46b;
+  --warn-ink: #ffe2bd;
+  --danger: #ff8f8f;
+  --on-accent: #0b1533;
+  --disabled-bg: #2f3732;
+  --disabled-ink: #8d978f;
+  --faint: #5d675f;
+  --row-hover: #212823;
+  color-scheme: dark;
 }
 
 * {
@@ -187,16 +250,16 @@ p {
 .btn-primary {
   flex-grow: 1;
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 .btn-primary:hover {
   background: var(--accent-dark);
-  color: #ffffff;
+  color: var(--on-accent);
 }
 .btn-primary[aria-disabled='true'],
 .btn-primary:disabled {
-  background: #c9cec6;
-  color: #3c4540;
+  background: var(--disabled-bg);
+  color: var(--disabled-ink);
   cursor: not-allowed;
 }
 
@@ -367,7 +430,7 @@ p {
 .chip[aria-checked='true'] {
   border-color: var(--accent);
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
   font-weight: 600;
 }
 .chip-more {
@@ -394,7 +457,7 @@ p {
   cursor: pointer;
 }
 .stepper button:disabled {
-  color: #9aa39d;
+  color: var(--faint);
   cursor: not-allowed;
 }
 .stepper-value {
@@ -568,7 +631,7 @@ p {
 }
 a.row:hover,
 button.row:hover {
-  background: #fafbf9;
+  background: var(--row-hover);
   color: var(--ink);
 }
 a.row:focus-visible,

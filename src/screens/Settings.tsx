@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Note, Screen, TextField, friendlyError } from '../components/ui';
+import { Choice, Note, Screen, TextField, friendlyError } from '../components/ui';
 import type { Member } from '../core/ledger';
 import { buildCsv } from '../lib/csv';
+import { THEME_OPTIONS, applyTheme, readThemeChoice, saveThemeChoice, type ThemeChoice } from '../lib/theme';
 import { useGroup } from '../state/GroupContext';
 
 const GYMS_SHOWN = 3;
@@ -55,6 +56,14 @@ function MemberEditor({ member, onClose }: { member: Member | null; onClose: () 
 export function Settings() {
   const { token, data, viewer, outletsOf } = useGroup();
   const [editingMember, setEditingMember] = useState<string | 'new' | null>(null);
+  const [theme, setTheme] = useState<ThemeChoice>(() => readThemeChoice());
+
+  function changeTheme(value: string) {
+    const choice = THEME_OPTIONS.find((o) => o.value === value)?.value ?? 'system';
+    setTheme(choice);
+    saveThemeChoice(choice);
+    applyTheme(choice);
+  }
   const [showAllGyms, setShowAllGyms] = useState(false);
   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
   const base = `/g/${token}`;
@@ -159,6 +168,14 @@ export function Settings() {
         <button type="button" className="link-row" onClick={exportCsv}>
           Export everything as CSV
         </button>
+      </div>
+
+      <h2 className="section-title">This device</h2>
+      <div className="card card-list">
+        <div className="card-pad">
+          <Choice label="Appearance" options={THEME_OPTIONS} value={theme} onChange={changeTheme} layout="grid3" />
+          <div className="sub">System follows your phone or computer setting. Saved on this device only.</div>
+        </div>
       </div>
     </Screen>
   );
