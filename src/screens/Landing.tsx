@@ -1,10 +1,16 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Note, TextField, friendlyError } from '../components/ui';
 import type { Group } from '../core/ledger';
 import type { DataApi } from '../data/api';
+import { forgetGroup, parseGroupLink, readRecentGroups } from '../lib/recentGroups';
 
 export function Landing({ api, localOnly }: { api: DataApi; localOnly: boolean }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [recent, setRecent] = useState(() => readRecentGroups());
+  const [pasted, setPasted] = useState('');
+  const [pasteError, setPasteError] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [members, setMembers] = useState(['', '']);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -30,6 +36,28 @@ export function Landing({ api, localOnly }: { api: DataApi; localOnly: boolean }
       setError(friendlyError(e));
     }
     setSaving(false);
+  }
+
+  function openPasted() {
+    const token = parseGroupLink(pasted);
+    if (!token) {
+      setPasteError('That doesn’t look like a group link. Paste the whole link someone sent you.');
+      return;
+    }
+    navigate(`/g/${token}`);
+  }
+
+  function remove(token: string) {
+    forgetGroup(token);
+    setRecent(readRecentGroups());
+  }
+
+  // The installed app always starts at "/". Go straight back to the group this
+  // device opened last. "/?start" (from Settings or the error screen) stays
+  // here so another group can be opened or created.
+  const stayHere = new URLSearchParams(location.search).has('start');
+  if (location.pathname === '/' && !stayHere && !created && recent.length > 0) {
+    return <Navigate to={`/g/${recent[0].token}`} replace />;
   }
 
   if (created) {
@@ -70,19 +98,73 @@ export function Landing({ api, localOnly }: { api: DataApi; localOnly: boolean }
       <header className="header">
         <div>
           <div className="eyebrow">Pass tracker</div>
-          <h1>Start a group</h1>
+          <h1>Your groups</h1>
         </div>
       </header>
       <main className="page form">
         <p className="muted">
           Keep track of shared multi-entry climbing passes: who bought them, who used them, what is left, and who owes
-          whom. Already in a group? Open the link someone sent you.
+          whom.
         </p>
         {localOnly && (
           <Note tone="warning">
             Development mode: no server is configured, so groups are stored only in this browser.
           </Note>
         )}
+        {recent.length > 0 && (
+          <section aria-labelledby="recent-groups">
+            <h2 id="recent-groups">Your groups on this device</h2>
+            <div className="card card-list">
+              {recent.map((g) => (
+                <div className="setting-row" key={g.token}>
+                  <Link className="row-title" to={`/g/${g.token}`}>
+                    {g.name}
+                  </Link>
+                  <button type="button" className="btn btn-dashed pill-button" aria-label={`Remove ${g.name} from this device`} onClick={() => remove(g.token)}>
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+            <p className="hint">Remove only takes a group off this device’s list. The group and its entries are not deleted.</p>
+          </section>
+        )}
+        <section aria-labelledby="open-link">
+          <h2 id="open-link" className={recent.length > 0 ? 'section-title' : undefined}>
+            Open a group link
+          </h2>
+          <label className="visually-hidden" htmlFor="paste-link">
+            Group link
+          </label>
+          <input
+            id="paste-link"
+            className="input"
+            placeholder="Paste the link someone sent you"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            value={pasted}
+            onChange={(e) => {
+              setPasted(e.target.value);
+              setPasteError(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                openPasted();
+              }
+            }}
+          />
+          {pasteError && (
+            <div className="field-error" role="alert">
+              {pasteError}
+            </div>
+          )}
+          <button type="button" className="btn btn-outline" onClick={openPasted}>
+            Open group
+          </button>
+        </section>
+        <h2 className="section-title">Start a new group</h2>
         <TextField label="Group name" value={name} onChange={setName} error={errors.name} />
         <fieldset className="field" style={{ border: 0, margin: 0, padding: 0 }}>
           <legend className="label" style={{ padding: 0, marginBottom: 8 }}>

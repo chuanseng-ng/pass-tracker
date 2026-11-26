@@ -176,6 +176,9 @@ export function Settings() {
           <Choice label="Appearance" options={THEME_OPTIONS} value={theme} onChange={changeTheme} layout="grid3" />
           <div className="sub">System follows your phone or computer setting. Saved on this device only.</div>
         </div>
+        <Link className="link-row" to="/?start">
+          Switch group or start a new one
+        </Link>
       </div>
     </Screen>
   );

@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { computeLedger, type Gym, type GroupData, type Ledger, type Member, type Outlet } from '../core/ledger';
 import type { DataApi } from '../data/api';
 import { todayISO } from '../lib/dates';
+import { forgetGroup, rememberGroup } from '../lib/recentGroups';
 
 export interface GroupState {
   token: string;
@@ -50,6 +51,8 @@ export function GroupProvider({ token, api, children }: { token: string; api: Da
     const fresh = await api.getGroupData(token);
     setData(fresh);
     setViewerId((current) => current ?? readViewer(fresh.group.id));
+    // So the installed app, which always starts at "/", can come back here.
+    rememberGroup({ token, name: fresh.group.name });
   }, [api, token]);
 
   useEffect(() => {
@@ -57,12 +60,16 @@ export function GroupProvider({ token, api, children }: { token: string; api: Da
     setData(null);
     setError(null);
     reload().catch((e: unknown) => {
-      if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+      const message = e instanceof Error ? e.message : String(e);
+      // A link that matches no group must not be reopened automatically.
+      // Other failures (e.g. no connection) keep the group remembered.
+      if (message === 'Unknown group link') forgetGroup(token);
+      if (!cancelled) setError(message);
     });
     return () => {
       cancelled = true;
     };
-  }, [reload]);
+  }, [reload, token]);
 
   const mutate = useCallback(
     async <T,>(change: (api: DataApi, token: string) => Promise<T>): Promise<T> => {
@@ -113,7 +120,7 @@ export function GroupProvider({ token, api, children }: { token: string; api: Da
               ? 'This link does not match any group. Check that you copied the whole link.'
               : error}
           </p>
-          <a className="btn btn-secondary" href="/">
+          <a className="btn btn-secondary" href="/?start">
             Go to the start page
           </a>
         </div>

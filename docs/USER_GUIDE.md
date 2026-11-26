@@ -25,8 +25,30 @@ who is filled in by default on forms. To switch, tap **Viewing as …** at the
 top of Home. Picking a name is a convenience, not a login: you can still log
 entries for other people.
 
-You can add the page to your home screen from your browser's menu so it opens
-like an app.
+### Putting it on your home screen
+
+You can install Pass tracker so it opens like an app, full screen from its own
+icon. Open the group link first, then:
+
+- **iPhone**: in Safari, tap **Share**, then **Add to Home Screen**.
+- **Android**: in Chrome, tap the menu, then **Install app** (or **Add to Home
+  screen**).
+
+The app remembers the last group opened on that device and goes straight back
+to it. On an iPhone the installed app keeps its own memory, separate from
+Safari, so the first time you open it you may land on the start page: paste
+the group link under **Open a group link** once, and it is remembered from
+then on.
+
+The app needs an internet connection to show and save entries.
+
+### More than one group, or a shared phone
+
+**Settings → Switch group or start a new one** opens the start page. It lists
+the groups this device has opened, lets you paste another group's link, or
+start a new group. **Remove** only takes a group off that device's list; the
+group and its entries are not deleted. Use it on a phone that isn't yours,
+because the list gives whoever holds the phone a way back into the group.
 
 ## Home: your passes
 
