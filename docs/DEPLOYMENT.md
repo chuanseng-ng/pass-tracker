@@ -194,3 +194,10 @@ Things to know:
 | --- | --- |
 | Anything under `supabase/migrations/` | `npx supabase db push` |
 | The app | Option A: `npm run build` then `npx wrangler deploy`. Option B: push to `main`. |
+
+When a release changes both, **update the database first**, then the app. New
+versions of the app may send things an older database does not accept, while
+database changes are written so that the previous version of the app keeps
+working. With Option B the app is published as soon as the change reaches
+`main`, so run `npx supabase db push` from the branch before merging it, or
+straight after.

@@ -56,6 +56,7 @@ export function createRpcAdapter(rpc: RpcCaller): DataApi {
         p_used_by_id: u.used_by_id,
         p_used_on: u.used_on,
         p_pass_count: u.pass_count,
+        p_note: u.note ?? null,
       }),
     deleteUse: remove('delete_use'),
 

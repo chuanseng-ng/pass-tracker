@@ -5,10 +5,12 @@ import { formatDate, formatDayMonth, monthLabel, plural } from '../lib/dates';
 import { formatCents } from '../lib/money';
 import { useGroup } from '../state/GroupContext';
 
-type Kind = 'all' | 'use' | 'purchase';
+type Kind = 'all' | 'use' | 'purchase' | 'commented';
 
 interface Entry {
   kind: 'use' | 'purchase';
+  /** The comment on a use, if it has one. */
+  note?: string;
   id: string;
   date: string;
   createdAt: string;
@@ -32,6 +34,8 @@ export function History() {
     for (const u of data.uses) {
       if (gym && u.gym_id !== gym) continue;
       if (person && u.owner_id !== person && u.used_by_id !== person) continue;
+      if (kind === 'commented' && !u.note) continue;
+      const climber = u.used_by_id === null ? 'someone outside the group' : memberName(u.used_by_id);
       const short = ledger.useResults.get(u.id)?.shortfall ?? 0;
       entries.push({
         kind: 'use',
@@ -40,14 +44,15 @@ export function History() {
         createdAt: u.created_at,
         title: place(u.gym_id, u.outlet_id),
         detail:
-          `${formatDayMonth(u.used_on)} · ${memberName(u.owner_id)}'s pass, used by ${memberName(u.used_by_id)}` +
+          `${formatDayMonth(u.used_on)} · ${memberName(u.owner_id)}'s pass, used by ${climber}` +
           (short > 0 ? ` · ${plural(short, 'pass')} more than were available` : ''),
         amount: `−${u.pass_count}`,
         flagged: short > 0,
+        note: u.note || undefined,
       });
     }
   }
-  if (kind !== 'use') {
+  if (kind === 'all' || kind === 'purchase') {
     for (const p of data.purchases) {
       if (gym && p.gym_id !== gym) continue;
       if (person && p.owner_id !== person) continue;
@@ -114,6 +119,7 @@ export function History() {
           <option value="all">Uses and purchases</option>
           <option value="use">Uses only</option>
           <option value="purchase">Purchases only</option>
+          <option value="commented">Uses with a comment</option>
         </select>
       </div>
 
@@ -138,6 +144,7 @@ export function History() {
                     {entry.title} {entry.kind === 'purchase' && <span className="tag">PURCHASE</span>}
                   </span>
                   <span className={`sub${entry.flagged && entry.kind === 'use' ? ' warn-text' : ''}`}>{entry.detail}</span>
+                  {entry.note && <span className="sub entry-note">“{entry.note}”</span>}
                 </span>
                 <span className="row-amount">{entry.amount}</span>
               </Link>

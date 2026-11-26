@@ -8,6 +8,9 @@ function cell(value: string | number | null): string {
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
+/** What the used_by column shows for a use by someone who is not a member. */
+export const OUTSIDE_LABEL = '(outside the group)';
+
 const amount = (cents: number | null): string | null => (cents === null ? null : (cents / 100).toFixed(2));
 
 /**
@@ -20,7 +23,7 @@ export function buildCsv(data: GroupData): string {
   const outlet = new Map(data.outlets.map((o) => [o.id, o.name]));
   const name = (map: Map<string, string>, id: string | null) => (id ? (map.get(id) ?? '') : null);
 
-  const header = ['type', 'date', 'gym', 'outlet', 'pass_owner', 'used_by', 'passes', 'total_price', 'expires_on', 'paid_from', 'paid_to', 'amount', 'currency'];
+  const header = ['type', 'date', 'gym', 'outlet', 'pass_owner', 'used_by', 'passes', 'total_price', 'expires_on', 'paid_from', 'paid_to', 'amount', 'currency', 'comment'];
   const rows: { date: string; created: string; cells: (string | number | null)[] }[] = [];
   const currency = data.group.currency;
 
@@ -28,21 +31,21 @@ export function buildCsv(data: GroupData): string {
     rows.push({
       date: p.purchased_on,
       created: p.created_at,
-      cells: ['purchase', p.purchased_on, name(gym, p.gym_id), name(outlet, p.outlet_id), name(member, p.owner_id), null, p.pass_count, amount(p.total_price_cents), p.expires_on, null, null, null, currency],
+      cells: ['purchase', p.purchased_on, name(gym, p.gym_id), name(outlet, p.outlet_id), name(member, p.owner_id), null, p.pass_count, amount(p.total_price_cents), p.expires_on, null, null, null, currency, null],
     });
   }
   for (const u of data.uses) {
     rows.push({
       date: u.used_on,
       created: u.created_at,
-      cells: ['use', u.used_on, name(gym, u.gym_id), name(outlet, u.outlet_id), name(member, u.owner_id), name(member, u.used_by_id), u.pass_count, null, null, null, null, null, currency],
+      cells: ['use', u.used_on, name(gym, u.gym_id), name(outlet, u.outlet_id), name(member, u.owner_id), u.used_by_id === null ? OUTSIDE_LABEL : name(member, u.used_by_id), u.pass_count, null, null, null, null, null, currency, u.note ?? null],
     });
   }
   for (const r of data.repayments) {
     rows.push({
       date: r.paid_on,
       created: r.created_at,
-      cells: ['repayment', r.paid_on, null, null, null, null, null, null, null, name(member, r.from_member_id), name(member, r.to_member_id), amount(r.amount_cents), currency],
+      cells: ['repayment', r.paid_on, null, null, null, null, null, null, null, name(member, r.from_member_id), name(member, r.to_member_id), amount(r.amount_cents), currency, null],
     });
   }
   rows.sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1) : a.created < b.created ? -1 : 1));

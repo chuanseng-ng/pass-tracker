@@ -108,6 +108,7 @@ describe('buildCsv', () => {
     ],
     uses: [
       { id: 'u1', group_id: 'g', gym_id: 'y', outlet_id: 'o', owner_id: 'a', used_by_id: 'b', used_on: '2030-01-02', pass_count: 2, created_at: '3' },
+      { id: 'u2', group_id: 'g', gym_id: 'y', outlet_id: null, owner_id: 'a', used_by_id: null, used_on: '2030-01-04', pass_count: 1, note: 'Sold to Jo, "cash"', created_at: '5' },
     ],
     repayments: [
       { id: 'r1', group_id: 'g', from_member_id: 'b', to_member_id: 'a', amount_cents: 3490, paid_on: '2030-01-03', created_at: '4' },
@@ -116,11 +117,12 @@ describe('buildCsv', () => {
 
   it('writes one row per purchase, use and repayment, oldest first', () => {
     expect(buildCsv(data).split('\r\n')).toEqual([
-      'type,date,gym,outlet,pass_owner,used_by,passes,total_price,expires_on,paid_from,paid_to,amount,currency',
-      'purchase,2030-01-01,Boulder Hall,,Ana,,5,,,,,,SGD',
-      'purchase,2030-01-02,Boulder Hall,East,Ana,,10,174.50,2030-12-31,,,,SGD',
-      'use,2030-01-02,Boulder Hall,East,Ana,"\'=Ben, ""the"" climber",2,,,,,,SGD',
-      'repayment,2030-01-03,,,,,,,,"\'=Ben, ""the"" climber",Ana,34.90,SGD',
+      'type,date,gym,outlet,pass_owner,used_by,passes,total_price,expires_on,paid_from,paid_to,amount,currency,comment',
+      'purchase,2030-01-01,Boulder Hall,,Ana,,5,,,,,,SGD,',
+      'purchase,2030-01-02,Boulder Hall,East,Ana,,10,174.50,2030-12-31,,,,SGD,',
+      'use,2030-01-02,Boulder Hall,East,Ana,"\'=Ben, ""the"" climber",2,,,,,,SGD,',
+      'repayment,2030-01-03,,,,,,,,"\'=Ben, ""the"" climber",Ana,34.90,SGD,',
+      'use,2030-01-04,Boulder Hall,,Ana,(outside the group),1,,,,,,SGD,"Sold to Jo, ""cash"""',
       '',
     ]);
   });

@@ -1,16 +1,23 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { GymChoice } from '../components/GymChoice';
 import { Choice, HeaderLink, Note, Screen, TextField, friendlyError } from '../components/ui';
 import { balanceFor, computeLedger, previewUse, type Ledger, type UsePreview } from '../core/ledger';
+import { MAX_NOTE_LENGTH } from '../data/api';
 import { formatDate, isISODate, plural } from '../lib/dates';
 import { formatCents } from '../lib/money';
 import { useGroup } from '../state/GroupContext';
 
+/** "Who climbed" value for someone who is not a member; saved as used_by_id = null. */
+export const OUTSIDE = 'outside';
+
+/** One-tap starting points for the comment; each can be edited after tapping. */
+export const COMMENT_SUGGESTIONS = ['Sold', 'Gifted', 'Guest'];
+
 /** The live note under the form: what saving this use would mean. */
 export function describeUse(
   preview: UsePreview,
-  f: { owner: string; climber: string; gym: string; count: number; date: string; sameMember: boolean; currency: string },
+  f: { owner: string; climber: string; gym: string; count: number; date: string; sameMember: boolean; outside?: boolean; currency: string },
 ): { tone: 'info' | 'warning'; text: string } {
   if (preview.ownShortfall > 0) {
     const has =
@@ -26,6 +33,12 @@ export function describeUse(
     return {
       tone: 'warning',
       text: `Logging this on ${formatDate(f.date)} would leave a later use ${plural(preview.otherShortfall, 'pass')} short. Check the date, or add a purchase first.`,
+    };
+  }
+  if (f.outside) {
+    return {
+      tone: 'info',
+      text: `${plural(f.count, 'pass')} will come off ${f.owner}’s balance. Nobody in the group owes anything, because the person is outside the group.`,
     };
   }
   if (f.sameMember) {
@@ -80,9 +93,10 @@ export function UseForm() {
         gymId: editing.gym_id,
         outletId: editing.outlet_id,
         ownerId: editing.owner_id,
-        climberId: editing.used_by_id,
+        climberId: editing.used_by_id ?? OUTSIDE,
         count: editing.pass_count,
         date: editing.used_on,
+        comment: editing.note ?? '',
       };
     }
     // Pre-fill from this person's most recent entry.
@@ -98,10 +112,23 @@ export function UseForm() {
       climberId: params.get('climber') ?? viewer?.id ?? '',
       count: Math.max(1, Number(params.get('count')) || 1),
       date: params.get('date') ?? today,
+      comment: '',
     };
   });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const commentBox = useRef<HTMLInputElement>(null);
+
+  /** Fills the comment with a suggestion and leaves the cursor after it, ready to add detail. */
+  function suggest(text: string) {
+    setForm((current) => ({ ...current, comment: text }));
+    requestAnimationFrame(() => {
+      const box = commentBox.current;
+      if (!box) return;
+      box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
+    });
+  }
 
   if (id && !editing) {
     return (
@@ -111,24 +138,27 @@ export function UseForm() {
     );
   }
 
-  const { gymId, outletId, ownerId, climberId, count, date } = form;
+  const { gymId, outletId, ownerId, climberId, count, date, comment } = form;
+  const outside = climberId === OUTSIDE;
+  const usedById = outside ? null : climberId;
   const owners = holders(gymId);
   const withoutPasses = activeMembers.filter((m) => !owners.some((o) => o.id === m.id));
   const climbers = data.members.filter((m) => m.active || m.id === climberId);
   const dateOk = isISODate(date);
   const ready = Boolean(gymId && ownerId && climberId && dateOk);
   const preview = ready
-    ? previewUse(data, { id: editing?.id, gym_id: gymId, owner_id: ownerId, used_by_id: climberId, used_on: date, pass_count: count }, today)
+    ? previewUse(data, { id: editing?.id, gym_id: gymId, owner_id: ownerId, used_by_id: usedById, used_on: date, pass_count: count }, today)
     : null;
   const note =
     preview &&
     describeUse(preview, {
       owner: memberName(ownerId),
-      climber: memberName(climberId),
+      climber: outside ? 'Someone outside the group' : memberName(climberId),
       gym: gymName(gymId),
       count,
       date,
       sameMember: ownerId === climberId,
+      outside,
       currency: data.group.currency,
     });
 
@@ -168,9 +198,10 @@ export function UseForm() {
           gym_id: gymId,
           outlet_id: outletId,
           owner_id: ownerId,
-          used_by_id: climberId,
+          used_by_id: usedById,
           used_on: date,
           pass_count: count,
+          note: comment.trim() || null,
         }),
       );
       navigate(editing ? `${base}/history` : base);
@@ -243,10 +274,13 @@ export function UseForm() {
         <Choice
           label="Who climbed"
           layout="grid4"
-          options={climbers.map((m) => ({ value: m.id, label: m.name }))}
+          options={[...climbers.map((m) => ({ value: m.id, label: m.name })), { value: OUTSIDE, label: 'Outside the group' }]}
           value={climberId}
           onChange={(c) => setForm({ ...form, climberId: c })}
         />
+        {outside && (
+          <p className="hint">For a pass sold or given to someone who isn’t in the group. Add a comment below to say what happened.</p>
+        )}
 
         <div className="two-col">
           <div className="field">
@@ -266,6 +300,29 @@ export function UseForm() {
             </div>
           </div>
           <TextField label="Date" type="date" value={date} onChange={(d) => setForm({ ...form, date: d })} />
+        </div>
+
+        <div className="field">
+          <label className="label" htmlFor="use-comment">
+            Comment (optional)
+          </label>
+          <input
+            id="use-comment"
+            ref={commentBox}
+            className="input"
+            maxLength={MAX_NOTE_LENGTH}
+            placeholder="e.g. Sold to a friend"
+            value={comment}
+            onChange={(e) => setForm({ ...form, comment: e.target.value })}
+          />
+          <div className="choice choice-pills" role="group" aria-label="Comment suggestions">
+            {COMMENT_SUGGESTIONS.map((s) => (
+              <button key={s} type="button" className="chip" onClick={() => suggest(s)}>
+                {s}
+              </button>
+            ))}
+          </div>
+          <p className="hint">A comment is only a note. It doesn’t change balances or what anyone owes.</p>
         </div>
 
         {note && <Note tone={note.tone}>{note.text}</Note>}

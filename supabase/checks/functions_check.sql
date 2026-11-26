@@ -203,6 +203,42 @@ select pg_temp.check_true(
     (select v from t where k = 'tok_a'), (select v from t where k = 'use')::uuid, (select v from t where k = 'gym')::uuid, null,
     (select v from t where k = 'ana')::uuid, (select v from t where k = 'ben')::uuid, date '2030-02-03', 2) ->> 'pass_count' = '2',
   'use can be edited');
+
+-- 7b. Comments, and uses by someone outside the group. (The calls above use
+-- the old argument list with no note, which must keep working for phones
+-- still running the previous version of the app.)
+insert into t select 'outside_use', public.save_use(
+  (select v from t where k = 'tok_a'), null, (select v from t where k = 'gym')::uuid, null,
+  (select v from t where k = 'ana')::uuid, null, date '2030-02-05', 1, '  Sold to a friend  ') ->> 'id';
+select pg_temp.check_true(
+  (select count(*) = 1 from json_array_elements(public.get_group_data((select v from t where k = 'tok_a')) -> 'uses') u
+   where u ->> 'id' = (select v from t where k = 'outside_use')
+     and u ->> 'used_by_id' is null and u ->> 'note' = 'Sold to a friend'),
+  'a use by someone outside the group is stored with no climber and a trimmed comment');
+select pg_temp.check_true(
+  public.save_use(
+    (select v from t where k = 'tok_a'), (select v from t where k = 'outside_use')::uuid, (select v from t where k = 'gym')::uuid, null,
+    (select v from t where k = 'ana')::uuid, (select v from t where k = 'ben')::uuid, date '2030-02-05', 1, '   ') ->> 'note' is null,
+  'a blank comment is stored as none, and the climber can be changed back to a member');
+select pg_temp.check_true(
+  (public.get_group_data((select v from t where k = 'tok_a')) -> 'uses' -> 0 ->> 'note') is null,
+  'a use saved without a comment has none');
+select pg_temp.expect_error(
+  format($$select public.save_use(%L, null, %L, null, %L, null, date '2030-02-06', 1, %L)$$,
+    (select v from t where k = 'tok_a'), (select v from t where k = 'gym'), (select v from t where k = 'ana'), repeat('x', 201)),
+  'a comment longer than 200 characters is rejected');
+insert into t select 'long_use', public.save_use(
+  (select v from t where k = 'tok_a'), null, (select v from t where k = 'gym')::uuid, null,
+  (select v from t where k = 'ana')::uuid, null, date '2030-02-06', 1, repeat('x', 200)) ->> 'id';
+select pg_temp.check_true(
+  (select v from t where k = 'long_use') is not null, 'a comment of exactly 200 characters is accepted');
+select pg_temp.expect_error(
+  format($$select public.save_use(%L, null, %L, null, %L, %L, date '2030-02-06', 1, 'x')$$,
+    (select v from t where k = 'tok_a'), (select v from t where k = 'gym'), (select v from t where k = 'ana'), gen_random_uuid()),
+  'a climber who is not a member of the group is still rejected');
+-- Remove these two so the delete checks below start from the same rows as before.
+select public.delete_use((select v from t where k = 'tok_a'), (select v from t where k = 'outside_use')::uuid);
+select public.delete_use((select v from t where k = 'tok_a'), (select v from t where k = 'long_use')::uuid);
 select pg_temp.check_true(
   public.save_repayment(
     (select v from t where k = 'tok_a'), (select v from t where k = 'repayment')::uuid, (select v from t where k = 'ben')::uuid,

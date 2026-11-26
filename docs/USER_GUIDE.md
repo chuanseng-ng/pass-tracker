@@ -72,9 +72,11 @@ Tap **Log a use** whenever passes are used.
 1. **Gym** and **Outlet**: where you climbed.
 2. **Whose pass**: only people who have passes at that gym are shown, with how
    many each has left.
-3. **Who climbed**: the person who used the pass.
+3. **Who climbed**: the person who used the pass, or **Outside the group**
+   (see below).
 4. **Passes**: how many (use − and +).
 5. **Date**: today unless you change it.
+6. **Comment (optional)**: a short note about this use.
 
 The form starts from your last entry, so often you only need to check it and
 save.
@@ -83,6 +85,18 @@ save.
 under *Who climbed*. The note at the bottom tells you what that means, for
 example "Ben will owe Ana S$34.90 for these 2 passes." Saving adds that amount
 to what is owed. If the owner uses their own pass, nobody owes anything.
+
+**A pass sold or given to someone who isn't in the group.** Choose the owner
+under *Whose pass* and **Outside the group** under *Who climbed*. The pass
+comes off the owner's balance and nobody in the group owes anything for it.
+Say what happened in the comment, for example "Sold to a friend".
+
+**Comments.** Type anything up to 200 characters, or tap **Sold**, **Gifted**
+or **Guest** to start from one of those and then add to it. A comment is only
+a note: it never changes how many passes are left or what anyone owes. If a
+pass was sold, the app does not record the money from the sale; put the amount
+in the comment if you want a record of it. Comments show under the entry in
+History and can be changed or removed there.
 
 **Not enough passes.** If the owner does not have enough passes on that date,
 the note explains why and Save is switched off. Lower the count, pick another
@@ -170,7 +184,9 @@ unless someone adds them.
 
 History lists every use and purchase, newest first, grouped by month. Use the
 three filters at the top to narrow it by person, gym, or type. Purchases are
-tinted and say when the price or expiry is not set.
+tinted and say when the price or expiry is not set. A use with a comment shows
+it in quotes underneath; choose **Uses with a comment** in the type filter to
+see only those, for example to find every pass that was sold.
 
 Tap any entry to **edit** it or **delete** it. Nothing is locked in: balances
 and amounts owed are always worked out again from what is in History, so a

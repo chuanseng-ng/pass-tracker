@@ -63,10 +63,12 @@ export interface Use {
   outlet_id: string | null;
   /** Whose passes were used. */
   owner_id: string;
-  /** Who climbed. */
-  used_by_id: string;
+  /** Who climbed. null = someone outside the group, who never owes anything. */
+  used_by_id: string | null;
   used_on: ISODate;
   pass_count: number;
+  /** Optional comment, e.g. "Sold to a friend". Text only; never affects the numbers. */
+  note?: string | null;
   created_at: string;
 }
 
@@ -205,7 +207,7 @@ export interface UseCandidate {
   id?: string;
   gym_id: string;
   owner_id: string;
-  used_by_id: string;
+  used_by_id: string | null;
   used_on: ISODate;
   pass_count: number;
 }
@@ -354,7 +356,9 @@ export function computeLedger(
       need -= take;
       draws.push({ purchaseId: p.id, passCount: take });
 
-      if (use.used_by_id === use.owner_id) continue;
+      // Debts are only between members: the owner's own use, or a use by
+      // someone outside the group, takes passes but owes nothing.
+      if (use.used_by_id === null || use.used_by_id === use.owner_id) continue;
       if (p.total_price_cents === null) {
         const k = key(use.used_by_id, use.owner_id, p.id);
         const existing = unpricedMap.get(k);
@@ -555,7 +559,7 @@ export function previewUse(rows: LedgerRows, candidate: UseCandidate, today: ISO
 
   let cost = ZERO;
   let unpricedPasses = 0;
-  if (candidate.used_by_id !== candidate.owner_id) {
+  if (candidate.used_by_id !== null && candidate.used_by_id !== candidate.owner_id) {
     const purchases = new Map(rows.purchases.map((p) => [p.id, p]));
     for (const draw of result.draws) {
       const p = purchases.get(draw.purchaseId)!;

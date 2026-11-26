@@ -1,5 +1,5 @@
 import type { GroupData } from '../core/ledger';
-import type { DataApi } from './api';
+import { MAX_NOTE_LENGTH, type DataApi } from './api';
 
 /**
  * DEVELOPMENT AND TESTS ONLY.
@@ -211,8 +211,12 @@ export function createLocalAdapter(storage?: KeyValueStore): DataApi {
     // No balance check here, like the database: history may overdraw.
     async saveUse(token, input) {
       return withGroup(token, (data) => {
-        checkEntry(data, input, [input.owner_id, input.used_by_id]);
-        const { id, ...fields } = input;
+        checkEntry(data, input, input.used_by_id === null ? [input.owner_id] : [input.owner_id, input.used_by_id]);
+        // Same rules as the database: trimmed, blank means none, limited length.
+        const note = input.note?.trim() || null;
+        if (note !== null && note.length > MAX_NOTE_LENGTH) throw new Error(`Comment is longer than ${MAX_NOTE_LENGTH} characters`);
+        const { id, ...rest } = input;
+        const fields = { ...rest, note };
         if (id) return Object.assign(find(data.uses, id, 'Use'), fields);
         const row = { id: uuid(), group_id: data.group.id, ...fields, created_at: now() };
         data.uses.push(row);

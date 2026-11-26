@@ -611,6 +611,72 @@ describe('memberSummary', () => {
   });
 });
 
+describe('uses by someone outside the group', () => {
+  const data = rows({
+    purchases: [purchase({ id: 'p1', pass_count: 10, total_price_cents: 17450 })],
+    uses: [use({ id: 'u1', used_by_id: null, pass_count: 3, note: 'Sold to a friend' })],
+  });
+
+  it('takes the passes off the owner’s balance', () => {
+    expect(balanceFor(computeLedger(data, TODAY), ANA, G1).remaining).toBe(7);
+  });
+
+  it('creates no debt, priced or unpriced', () => {
+    const ledger = computeLedger(data, TODAY);
+    expect(ledger.debts).toEqual([]);
+    // An unpriced batch would otherwise show up as an "unpriced passes owed" pair.
+    const noPrice = rows({
+      purchases: [purchase({ id: 'p1', total_price_cents: null })],
+      uses: [use({ id: 'u1', used_by_id: null, pass_count: 2 })],
+    });
+    expect(computeLedger(noPrice, TODAY).debts).toEqual([]);
+  });
+
+  it('does not disturb debts between members on the same batch', () => {
+    const mixed = rows({
+      purchases: [purchase({ id: 'p1', pass_count: 10, total_price_cents: 17450 })],
+      uses: [use({ id: 'u1', used_by_id: null, pass_count: 3 }), use({ id: 'u2', used_by_id: BEN, pass_count: 2 })],
+    });
+    const ledger = computeLedger(mixed, TODAY);
+    expect(balanceFor(ledger, ANA, G1).remaining).toBe(5);
+    expect(ledger.debts).toHaveLength(1);
+    expect(ledger.debts[0]).toMatchObject({ debtorId: BEN, creditorId: ANA, amountCents: 3490 });
+  });
+
+  it('still reports a shortfall when it overdraws', () => {
+    const over = rows({
+      purchases: [purchase({ id: 'p1', pass_count: 2 })],
+      uses: [use({ id: 'u1', used_by_id: null, pass_count: 5 })],
+    });
+    expect(computeLedger(over, TODAY).useResults.get('u1')?.shortfall).toBe(3);
+  });
+
+  it('a comment never changes the numbers', () => {
+    const plain = rows({
+      purchases: [purchase({ id: 'p1', pass_count: 10, total_price_cents: 17450 })],
+      uses: [use({ id: 'u1', used_by_id: BEN, pass_count: 2 })],
+    });
+    const commented = rows({
+      purchases: plain.purchases,
+      uses: [{ ...plain.uses[0], note: 'Gifted' }],
+    });
+    const a = computeLedger(plain, TODAY);
+    const b = computeLedger(commented, TODAY);
+    expect(b.debts).toEqual(a.debts);
+    expect(balanceFor(b, ANA, G1)).toEqual(balanceFor(a, ANA, G1));
+  });
+
+  it('previews as costing nothing', () => {
+    const preview = previewUse(data, { gym_id: G1, owner_id: ANA, used_by_id: null, used_on: '2030-03-01', pass_count: 2 }, TODAY);
+    expect(preview).toMatchObject({ ok: true, drawn: 2, costCents: 0, unpricedPasses: 0 });
+  });
+
+  it('previews an overdraw as not allowed', () => {
+    const preview = previewUse(data, { gym_id: G1, owner_id: ANA, used_by_id: null, used_on: '2030-03-01', pass_count: 8 }, TODAY);
+    expect(preview).toMatchObject({ ok: false, ownShortfall: 1 });
+  });
+});
+
 describe('previewUse', () => {
   const data = rows({
     purchases: [

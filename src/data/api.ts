@@ -65,10 +65,15 @@ export interface UseInput {
   gym_id: string;
   outlet_id: string | null;
   owner_id: string;
-  used_by_id: string;
+  /** null = someone outside the group. */
+  used_by_id: string | null;
   used_on: ISODate;
   pass_count: number;
+  /** Optional comment, at most MAX_NOTE_LENGTH characters. Blank is stored as none. */
+  note?: string | null;
 }
+
+export const MAX_NOTE_LENGTH = 200;
 
 export interface RepaymentInput {
   id?: string;

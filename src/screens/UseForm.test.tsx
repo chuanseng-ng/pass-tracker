@@ -186,6 +186,113 @@ describe('Log a use', () => {
     expect(radio('Ana · 5 left')).toBeChecked();
   });
 
+  it('saves a comment with the use, trimmed', async () => {
+    const user = userEvent.setup();
+    await anaBuys(10);
+    group.open('/use');
+    await user.type(await screen.findByLabelText('Comment (optional)'), '  Belay test day  ');
+    await user.click(saveButton());
+    expect(await screen.findByRole('heading', { name: 'My passes' })).toBeInTheDocument();
+    expect((await group.data()).uses[0].note).toBe('Belay test day');
+  });
+
+  it('saves no comment when the box is left empty', async () => {
+    const user = userEvent.setup();
+    await anaBuys(10);
+    group.open('/use');
+    await screen.findByLabelText('Comment (optional)');
+    await user.click(saveButton());
+    await screen.findByRole('heading', { name: 'My passes' });
+    expect((await group.data()).uses[0].note).toBeNull();
+  });
+
+  it('fills the comment from a suggestion, which can then be edited', async () => {
+    const user = userEvent.setup();
+    await anaBuys(10);
+    group.open('/use');
+    const box = await screen.findByLabelText('Comment (optional)');
+    await user.click(screen.getByRole('button', { name: 'Sold' }));
+    expect(box).toHaveValue('Sold');
+    await user.type(box, ' to Jo');
+    await user.click(saveButton());
+    await screen.findByRole('heading', { name: 'My passes' });
+    expect((await group.data()).uses[0].note).toBe('Sold to Jo');
+  });
+
+  it('limits the comment length', async () => {
+    await anaBuys(10);
+    group.open('/use');
+    expect(await screen.findByLabelText('Comment (optional)')).toHaveAttribute('maxlength', '200');
+  });
+
+  it('logs a pass used by someone outside the group, with no debt', async () => {
+    const user = userEvent.setup();
+    await anaBuys(10);
+    group.open('/use');
+    await user.click(await screen.findByRole('radio', { name: 'Outside the group' }));
+    expect(screen.getByRole('status')).toHaveTextContent('1 pass will come off Ana’s balance. Nobody in the group owes anything');
+    await user.click(screen.getByRole('button', { name: 'Gifted' }));
+    await user.click(saveButton());
+
+    expect(await screen.findByRole('heading', { name: 'My passes' })).toBeInTheDocument();
+    const { uses } = await group.data();
+    expect(uses[0]).toMatchObject({ owner_id: group.ids['Ana'], used_by_id: null, pass_count: 1, note: 'Gifted' });
+    expect(screen.getByText('9')).toBeInTheDocument(); // 9 of 10 left
+    expect(screen.queryByText(/^from /)).not.toBeInTheDocument(); // nobody owes Ana
+  });
+
+  it('still blocks an outside use for more passes than the owner has', async () => {
+    const user = userEvent.setup();
+    await anaBuys(1);
+    group.open('/use');
+    await user.click(await screen.findByRole('radio', { name: 'Outside the group' }));
+    await user.click(screen.getByRole('button', { name: 'One more pass' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('so 2 passes can’t be logged');
+    expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('reopens an outside use with its comment for editing', async () => {
+    const user = userEvent.setup();
+    await anaBuys(5);
+    const use = await group.api.saveUse(group.token, {
+      gym_id: group.ids['Boulder Hall'],
+      outlet_id: null,
+      owner_id: group.ids['Ana'],
+      used_by_id: null,
+      used_on: today,
+      pass_count: 1,
+      note: 'Sold',
+    });
+    group.open(`/use/${use.id}`);
+    expect(await screen.findByRole('radio', { name: 'Outside the group' })).toBeChecked();
+    const box = screen.getByLabelText('Comment (optional)');
+    expect(box).toHaveValue('Sold');
+
+    await user.clear(box);
+    await user.click(radio('Ben'));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await screen.findByRole('heading', { name: 'History' });
+    expect((await group.data()).uses[0]).toMatchObject({ used_by_id: group.ids['Ben'], note: null });
+  });
+
+  it('shows the comment and the outside climber in History, and filters to commented uses', async () => {
+    const user = userEvent.setup();
+    await anaBuys(5);
+    const common = { gym_id: group.ids['Boulder Hall'], outlet_id: null, owner_id: group.ids['Ana'], used_on: today, pass_count: 1 };
+    await group.api.saveUse(group.token, { ...common, used_by_id: null, note: 'Sold to Jo' });
+    await group.api.saveUse(group.token, { ...common, used_by_id: group.ids['Ben'] });
+    group.open('/history');
+
+    expect(await screen.findByText('“Sold to Jo”')).toBeInTheDocument();
+    expect(screen.getByText(/Ana's pass, used by someone outside the group/)).toBeInTheDocument();
+    expect(screen.getByText(/Ana's pass, used by Ben/)).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Type'), 'Uses with a comment');
+    expect(screen.getByText('“Sold to Jo”')).toBeInTheDocument();
+    expect(screen.queryByText(/used by Ben/)).not.toBeInTheDocument();
+    expect(screen.queryByText('PURCHASE')).not.toBeInTheDocument();
+  });
+
   it('edits an existing use without counting it twice, and can delete it', async () => {
     const user = userEvent.setup();
     await anaBuys(2);
