@@ -1,0 +1,67 @@
+name: CI
+
+# Runs the same checks as on a developer machine (see README, "Checks"):
+# typecheck, lint, unit and component tests, production build, and the
+# database access-model checks against a throwaway PostgreSQL.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: App (typecheck, lint, test, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  database:
+    name: Database (migrations and SQL checks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Throwaway database inside this job only; not a secret.
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - name: Create the roles Supabase normally provides
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f supabase/local-postgres-roles.sql
+      - name: Apply every migration in order
+        run: |
+          for file in supabase/migrations/*.sql; do
+            echo "Applying $file"
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$file"
+          done
+      - name: Run the access-model and function checks
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f supabase/checks/functions_check.sql

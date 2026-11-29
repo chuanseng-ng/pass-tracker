@@ -188,6 +188,19 @@ Things to know:
 - **GitHub schedules can run late** by several minutes or occasionally skip a
   run, which is why this pings twice a week rather than once.
 
+## Automatic checks before a release
+
+Every push to `main` and every pull request runs the **CI** workflow on
+GitHub (`.github/workflows/ci.yml`): typecheck, lint, the unit tests, a
+production build, and the database checks against a throwaway PostgreSQL with
+every migration applied. It needs no secrets and never touches your Supabase
+project. The result shows as the CI badge at the top of the README and under
+the repository's **Actions** tab.
+
+CI only checks; it does not deploy. A red CI run does not stop Cloudflare's
+Option B from publishing a push to `main`, so look at the result before
+merging, or merge through a pull request and wait for the green tick.
+
 ## Updating later
 
 | What changed | What to run |
