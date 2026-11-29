@@ -4,7 +4,7 @@ import { Ticket } from '../components/PunchCard';
 import { Screen, StampedNote } from '../components/ui';
 import { balanceFor, memberSummary } from '../core/ledger';
 import { formatDate, plural } from '../lib/dates';
-import { formatCents } from '../lib/money';
+import { formatMoney } from '../lib/money';
 import { useGroup } from '../state/GroupContext';
 
 function names(list: string[]): string {
@@ -58,8 +58,30 @@ export function Home() {
 
   if (!viewer || picking) return <ViewerPicker onDone={() => setPicking(false)} />;
 
-  const currency = data.group.currency;
-  const summary = memberSummary(ledger, viewer.id);
+  // One entry per currency. Amounts in different currencies are listed, never added up.
+  const summaries = memberSummary(ledger, viewer.id);
+  const unique = (ids: string[]) => [...new Set(ids)];
+  const owed = {
+    amounts: summaries.filter((s) => s.owedToMeCents > 0).map((s) => formatMoney(s.owedToMeCents, s.currency)),
+    people: unique(summaries.flatMap((s) => s.owedToMeFrom)),
+    unpriced: summaries.reduce((n, s) => n + s.unpricedOwedToMe, 0),
+  };
+  const owe = {
+    amounts: summaries.filter((s) => s.iOweCents > 0).map((s) => formatMoney(s.iOweCents, s.currency)),
+    people: unique(summaries.flatMap((s) => s.iOweTo)),
+    unpriced: summaries.reduce((n, s) => n + s.unpricedIOwe, 0),
+  };
+  /** A single amount looks as it always has; several are stacked, one per currency. */
+  const amountLines = (amounts: string[]) =>
+    amounts.length <= 1 ? (
+      <div className="stat-value">{amounts[0] ?? formatMoney(0, data.group.currency)}</div>
+    ) : (
+      <div className="stat-value stat-value-many">
+        {amounts.map((a) => (
+          <span key={a}>{a}</span>
+        ))}
+      </div>
+    );
   const expiring = ledger.expiring.filter((e) => e.ownerId === viewer.id);
   const balances = data.gyms.map((gym) => ({ gym, balance: balanceFor(ledger, viewer.id, gym.id) }));
   const withPasses = balances.filter((b) => b.balance.remaining > 0);
@@ -94,18 +116,18 @@ export function Home() {
       <div className="stat-grid">
         <div className="card stat">
           <div className="stat-label">You are owed</div>
-          <div className="stat-value">{formatCents(summary.owedToMeCents, currency)}</div>
+          {amountLines(owed.amounts)}
           <div className="stat-sub">
-            {summary.owedToMeCents > 0 ? `from ${names(summary.owedToMeFrom.map(memberName))}` : 'nothing outstanding'}
-            {summary.unpricedOwedToMe > 0 && ` · plus ${plural(summary.unpricedOwedToMe, 'pass')} not priced yet`}
+            {owed.amounts.length > 0 ? `from ${names(owed.people.map(memberName))}` : 'nothing outstanding'}
+            {owed.unpriced > 0 && ` · plus ${plural(owed.unpriced, 'pass')} not priced yet`}
           </div>
         </div>
         <div className="card stat">
           <div className="stat-label">You owe</div>
-          <div className="stat-value">{formatCents(summary.iOweCents, currency)}</div>
+          {amountLines(owe.amounts)}
           <div className="stat-sub">
-            {summary.iOweCents > 0 ? `to ${names(summary.iOweTo.map(memberName))}` : 'all settled'}
-            {summary.unpricedIOwe > 0 && ` · plus ${plural(summary.unpricedIOwe, 'pass')} not priced yet`}
+            {owe.amounts.length > 0 ? `to ${names(owe.people.map(memberName))}` : 'all settled'}
+            {owe.unpriced > 0 && ` · plus ${plural(owe.unpriced, 'pass')} not priced yet`}
           </div>
         </div>
       </div>

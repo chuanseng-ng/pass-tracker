@@ -13,8 +13,15 @@ import type { Group, GroupData, Gym, ISODate, Member, Outlet, Purchase, Repaymen
  * Saving with no `id` creates a row; with an `id` it updates that row.
  */
 export interface DataApi {
-  createGroup(name: string, memberNames: string[]): Promise<Group>;
+  /** `currency` is the group's main currency; left out, it is SGD. */
+  createGroup(name: string, memberNames: string[], currency?: string): Promise<Group>;
   getGroupData(token: string): Promise<GroupData>;
+  /**
+   * Changes the group's main currency. Refused once anything is recorded in
+   * the main currency (a priced purchase at a gym with no currency of its
+   * own, or a repayment), because that would relabel what people owe.
+   */
+  setGroupCurrency(token: string, currency: string): Promise<Group>;
 
   saveMember(token: string, input: MemberInput): Promise<Member>;
   deleteMember(token: string, id: string): Promise<void>;
@@ -43,6 +50,13 @@ export interface GymInput {
   default_validity_days: number | null;
   /** A palette key from src/lib/gymColors.ts; null or left out = automatic. */
   color?: string | null;
+  /**
+   * A currency code for a gym priced in its own currency, or null for "the
+   * group's main currency". Left out: a new gym uses the main currency and an
+   * existing gym keeps what it has. Changing it is refused once the gym has a
+   * purchase with a price.
+   */
+  currency?: string | null;
 }
 
 export interface OutletInput {
@@ -81,8 +95,15 @@ export interface RepaymentInput {
   id?: string;
   from_member_id: string;
   to_member_id: string;
+  /** In minor units of `currency`. */
   amount_cents: number;
   paid_on: ISODate;
+  /**
+   * The currency that was paid, or null for the group's main currency. Left
+   * out: a new repayment is in the main currency and an existing one keeps
+   * what it has. The main currency is always stored as "none".
+   */
+  currency?: string | null;
 }
 
 /** Calls one Postgres function by name with named arguments. */

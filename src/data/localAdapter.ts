@@ -1,4 +1,5 @@
-import type { GroupData } from '../core/ledger';
+import { gymCurrencyLocked, mainCurrencyLocked, type GroupData } from '../core/ledger';
+import { DEFAULT_CURRENCY, isCurrencyCode } from '../lib/currencies';
 import { isGymColorKey } from '../lib/gymColors';
 import { MAX_NOTE_LENGTH, type DataApi } from './api';
 
@@ -85,12 +86,19 @@ export function createLocalAdapter(storage?: KeyValueStore): DataApi {
     if (!Number.isInteger(e.pass_count) || e.pass_count <= 0) throw new Error('Pass count must be at least 1');
   }
 
+  /** Same rule as the database: trimmed, upper-cased, three letters; blank means none. */
+  function currencyCode(value: string | null | undefined): string | null {
+    const code = value?.trim().toUpperCase() || null;
+    if (code !== null && !isCurrencyCode(code)) throw new Error('Currency must be a three-letter code like SGD');
+    return code;
+  }
+
   return {
-    async createGroup(name, memberNames) {
+    async createGroup(name, memberNames, currency) {
       const db = load();
       const id = uuid();
       const token = (uuid() + uuid()).replace(/-/g, '');
-      const group = { id, name: requireName(name, 'Group'), share_token: token, currency: 'SGD' };
+      const group = { id, name: requireName(name, 'Group'), share_token: token, currency: currencyCode(currency) ?? DEFAULT_CURRENCY };
       db.groups[token] = {
         group,
         members: memberNames
@@ -109,6 +117,21 @@ export function createLocalAdapter(storage?: KeyValueStore): DataApi {
 
     async getGroupData(token) {
       return withGroup(token, (data) => data);
+    },
+
+    async setGroupCurrency(token, currency) {
+      return withGroup(token, (data) => {
+        const code = currencyCode(currency);
+        if (code === null) throw new Error('Currency must be a three-letter code like SGD');
+        // Same guard as the database: relabelling would change what people owe.
+        if (code !== data.group.currency && mainCurrencyLocked(data)) {
+          throw new Error('Group currency is locked: purchases or repayments are already recorded in it');
+        }
+        data.group.currency = code;
+        // A repayment in the main currency is always stored as "none".
+        for (const r of data.repayments) if (r.currency === code) r.currency = null;
+        return data.group;
+      });
     },
 
     async saveMember(token, input) {
@@ -146,14 +169,23 @@ export function createLocalAdapter(storage?: KeyValueStore): DataApi {
         // Same rules as the database: blank or missing means automatic, anything else must be a palette key.
         const color = input.color?.trim() || null;
         if (color !== null && !isGymColorKey(color)) throw new Error('Unknown gym colour');
+        // Left out = keep (or none for a new gym); null or blank = the group's main currency.
+        const currency = currencyCode(input.currency);
         if (input.id) {
           const row = find(data.gyms, input.id, 'Gym');
+          if (input.currency !== undefined && currency !== (row.currency ?? null)) {
+            // Same guard as the database: relabelling would change what people owe.
+            if (gymCurrencyLocked(data, row.id)) {
+              throw new Error('Gym currency is locked: this gym already has purchases with a price');
+            }
+            row.currency = currency;
+          }
           row.name = name;
           row.default_validity_days = days;
           row.color = color;
           return row;
         }
-        const row = { id: uuid(), group_id: data.group.id, name, default_validity_days: days, color };
+        const row = { id: uuid(), group_id: data.group.id, name, default_validity_days: days, color, currency };
         data.gyms.push(row);
         return row;
       });
@@ -238,9 +270,15 @@ export function createLocalAdapter(storage?: KeyValueStore): DataApi {
         find(data.members, input.to_member_id, 'Member');
         if (input.from_member_id === input.to_member_id) throw new Error('A repayment needs two different people');
         if (!Number.isInteger(input.amount_cents) || input.amount_cents <= 0) throw new Error('Amount must be more than zero');
-        const { id, ...fields } = input;
-        if (id) return Object.assign(find(data.repayments, id, 'Repayment'), fields);
-        const row = { id: uuid(), group_id: data.group.id, ...fields, created_at: now() };
+        const { id, currency: wanted, ...fields } = input;
+        // Left out = keep (or the main currency for a new one). The main currency is stored as none.
+        const code = currencyCode(wanted);
+        const currency = code === data.group.currency ? null : code;
+        if (id) {
+          const existing = find(data.repayments, id, 'Repayment');
+          return Object.assign(existing, fields, wanted === undefined ? {} : { currency });
+        }
+        const row = { id: uuid(), group_id: data.group.id, ...fields, currency, created_at: now() };
         data.repayments.push(row);
         return row;
       });

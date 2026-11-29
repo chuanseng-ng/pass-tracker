@@ -40,6 +40,9 @@ This README is for developers. **People using the app should read the
   soonest. Passes left after a batch expires are lost to the owner.
 - **Money owed.** Worked out per pass from each batch's price, netted per
   pair of people, and reduced by recorded repayments.
+- **More than one currency.** A group chooses its main currency, and a gym
+  abroad can have its own. What people owe is kept separately per currency
+  ("Ben owes Ana S$34.90 and RM 45.00"); nothing is ever converted.
 - **History.** Every entry can be edited or deleted; everything is
   recomputed.
 - **A colour per gym.** Assigned automatically from twelve distinct colours,
@@ -108,8 +111,14 @@ flowchart LR
 - **Per-device settings** (who you are viewing as, the theme, and which
   groups the device has opened) live in the browser's `localStorage` and never
   go to the server.
-- **Money**: integer cents, SGD only for now (`groups.currency` exists for
-  later).
+- **Money**: whole numbers of a currency's minor unit (cents, or whole units
+  for a currency without cents such as JPY), in the existing
+  `total_price_cents` and `amount_cents` columns. The currency of an amount is
+  never stored beside it: a purchase is in its gym's currency (`gyms.currency`,
+  falling back to the group's main currency, `groups.currency`) and a
+  repayment carries `repayments.currency`. The list of currencies, their
+  symbols and decimals is `src/lib/currencies.ts`. There are no exchange rates
+  and no conversion anywhere.
 
 ### Nothing computed is stored
 
@@ -120,12 +129,12 @@ everything.
 
 ```mermaid
 flowchart LR
-  rows["Rows from get_group_data()<br/>purchases, uses, repayments"]
+  rows["Rows from get_group_data()<br/>purchases, uses, repayments,<br/>gym and group currencies"]
   ledger["computeLedger()<br/>src/core/ledger.ts"]
   rows --> ledger
   ledger --> balances["Balances<br/>per owner and gym"]
   ledger --> expiry["Expiry warnings<br/>and lost passes"]
-  ledger --> debts["Debts<br/>netted per pair"]
+  ledger --> debts["Debts<br/>netted per pair,<br/>per currency"]
   ledger --> short["Shortfalls<br/>uses beyond the balance"]
   balances --> screens["Home, Group overview,<br/>Log a use, Settle up, History"]
   expiry --> screens
@@ -143,6 +152,19 @@ The rules it applies:
    creates no debt.
 4. A batch with no price yet produces "unpriced passes owed" until it is set.
 5. Debts are netted per pair and reduced by repayments.
+6. All of that happens within one currency. A purchase is in its gym's
+   currency (the group's main currency when the gym has none), and a
+   repayment is in the currency it was paid in. A pair of people has one debt
+   per currency, each with its own direction, netting and repayments, rounded
+   once to that currency's minor unit. Amounts in different currencies are
+   never netted, added or converted.
+
+Because an amount is only a number plus the currency its gym or group points
+to, changing that currency would silently relabel it. The database functions
+therefore refuse to change a gym's currency once the gym has a priced
+purchase, and a group's main currency once it has a priced purchase at a gym
+with no currency of its own or a repayment in the main currency. The local
+adapter mirrors both rules.
 
 ### Data model
 
@@ -165,7 +187,7 @@ erDiagram
     uuid id PK
     text name
     text share_token "the group link"
-    text currency "SGD"
+    text currency "main currency, default SGD"
   }
   MEMBERS {
     uuid id PK
@@ -178,6 +200,7 @@ erDiagram
     text name
     int default_validity_days "optional"
     text color "optional; empty = automatic"
+    text currency "optional; empty = the group's"
   }
   OUTLETS {
     uuid id PK
@@ -188,7 +211,7 @@ erDiagram
     uuid owner_id FK
     date purchased_on
     int pass_count
-    int total_price_cents "optional"
+    int total_price_cents "optional; minor units of the gym's currency"
     date expires_on "optional"
   }
   USES {
@@ -203,10 +226,18 @@ erDiagram
     uuid id PK
     uuid from_member_id FK
     uuid to_member_id FK
-    int amount_cents
+    int amount_cents "minor units of its currency"
+    text currency "optional; empty = the group's"
     date paid_on
   }
 ```
+
+| Column | Meaning |
+| --- | --- |
+| `groups.currency` | The group's main currency: three uppercase letters, default `SGD`. |
+| `gyms.currency` | A gym's own currency, or NULL for the group's main currency. Every purchase at the gym is in it. |
+| `repayments.currency` | The currency paid, or NULL for the group's main currency (the main currency is always stored as NULL). |
+| `purchases.total_price_cents`, `repayments.amount_cents` | Whole minor units of the row's currency: cents for SGD or MYR, whole yen for JPY. The names are kept for the previous app version. |
 
 ### Where things are
 
@@ -215,7 +246,7 @@ src/core/        the ledger logic and its tests
 src/data/        DataApi, the Postgres-function adapter, the dev-only local adapter
 src/screens/     the seven screens, the start page and the forms
 src/components/  shared UI pieces, including the punch card
-src/lib/         money, dates, CSV, theme, gym colours, remembered groups
+src/lib/         currencies, money, dates, CSV, theme, gym colours, remembered groups
 src/state/       the loaded group and its computed ledger
 supabase/        config, migrations, SQL checks
 scripts/         spreadsheet import, local helpers
@@ -283,12 +314,15 @@ VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=local-dev npm ru
 | `npm run build` | Typecheck, then production build into `dist/` |
 | `npm run test:sql` | Access-model and function checks against `$DATABASE_URL` (rolled back afterwards) |
 | `npm run e2e` | Playwright walk-through at 390×844 against `$BASE_URL` |
+| `npm run e2e:currencies` | Playwright check of a group with SGD, MYR and JPY, same requirements |
 
 `npm test` covers:
 
-- the ledger rules (`src/core/ledger.test.ts`);
-- money, date and CSV helpers, the theme, gym colour assignment and
-  remembered groups (`src/lib/*.test.ts`);
+- the ledger rules, including debts per currency (`src/core/ledger.test.ts`);
+- the currency table, money, date and CSV helpers, the theme, gym colour
+  assignment and remembered groups (`src/lib/*.test.ts`);
+- the screens with more than one currency, and the currency guards in the
+  local adapter (`src/screens/Currencies.test.tsx`);
 - the punch card (`src/components/PunchCard.test.tsx`);
 - the Log a use, Add purchase and gym forms and the start page
   (`src/screens/*.test.tsx`);
@@ -304,7 +338,9 @@ including older argument lists that installed copies of the app may still send.
 (`npm i -D playwright && npx playwright install chromium`); Playwright is not
 a dependency of the app. Screenshots go to `$SCREENS_DIR` (default
 `e2e/screens`, git-ignored). Set `COLOR_SCHEME=dark` to run it in dark mode.
-The pictures in `docs/images/` come from this walk-through.
+The pictures in `docs/images/` come from this walk-through, except
+`8-settle-two-currencies.png`, which comes from `npm run e2e:currencies`
+(`e2e/two-currencies.mjs`), run the same way.
 
 ### Continuous integration
 
@@ -394,12 +430,17 @@ against the new database; the reverse is not true.
 | `20261125000000_keep_alive.sql` | `keep_alive()` for the scheduled ping |
 | `20261126000000_use_notes.sql` | Comments on uses; uses by someone outside the group |
 | `20261129000000_gym_color.sql` | A colour per gym |
+| `20261130000000_currencies.sql` | A main currency per group (`create_group` takes one; `set_group_currency` changes it), a currency per gym and per repayment, and the guards against relabelling amounts |
 
 ## Known limits
 
 - No individual logins: the group link is the only protection, and the app
   does not record who made a change.
-- One currency (SGD).
+- No exchange rates: amounts in different currencies are never converted or
+  totalled, and a currency is set per gym, not per purchase.
+- A gym's currency, and a group's main currency, cannot be changed once
+  priced entries exist in it (see the ledger rules above).
+- The spreadsheet import always imports into the group's main currency.
 - Entries need an internet connection; only the app shell opens offline.
 - No notifications; expiry warnings show inside the app.
 - Money from selling a pass to someone outside the group is not tracked,

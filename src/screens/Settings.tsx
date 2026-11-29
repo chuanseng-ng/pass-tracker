@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { gymStyle } from '../components/PunchCard';
-import { Choice, Note, Screen, TextField, friendlyError } from '../components/ui';
-import type { Member } from '../core/ledger';
+import { Choice, Note, Screen, SelectField, Stamp, TextField, friendlyError } from '../components/ui';
+import { mainCurrencyLocked, type Member } from '../core/ledger';
 import { buildCsv } from '../lib/csv';
+import { CURRENCIES, currencyInfo, currencyLabel } from '../lib/currencies';
 import { THEME_OPTIONS, applyTheme, readThemeChoice, saveThemeChoice, type ThemeChoice } from '../lib/theme';
 import { useGroup } from '../state/GroupContext';
 
@@ -55,8 +56,26 @@ function MemberEditor({ member, onClose }: { member: Member | null; onClose: () 
 }
 
 export function Settings() {
-  const { token, data, viewer, outletsOf, gymColor } = useGroup();
+  const { token, data, viewer, outletsOf, gymColor, mutate } = useGroup();
   const [editingMember, setEditingMember] = useState<string | 'new' | null>(null);
+  const [currencyError, setCurrencyError] = useState<string | null>(null);
+  const [currencySaving, setCurrencySaving] = useState(false);
+  const mainCurrency = data.group.currency;
+  const currencyLocked = mainCurrencyLocked(data);
+  // The group's own code is always offered, even if it is not one the app lists.
+  const currencyCodes = [...new Set([...CURRENCIES.map((c) => c.code), mainCurrency])];
+
+  async function changeCurrency(code: string) {
+    if (code === mainCurrency || currencySaving) return;
+    setCurrencySaving(true);
+    setCurrencyError(null);
+    try {
+      await mutate((api, t) => api.setGroupCurrency(t, code));
+    } catch (e) {
+      setCurrencyError(friendlyError(e));
+    }
+    setCurrencySaving(false);
+  }
   const [theme, setTheme] = useState<ThemeChoice>(() => readThemeChoice());
 
   function changeTheme(value: string) {
@@ -136,6 +155,7 @@ export function Settings() {
               </span>
             </span>
             <span className="sub" style={{ whiteSpace: 'nowrap' }}>
+              {g.currency && g.currency !== mainCurrency ? `${g.currency} · ` : ''}
               {g.default_validity_days ? `Valid ${g.default_validity_days} days` : 'No default validity'}
             </span>
           </Link>
@@ -165,9 +185,24 @@ export function Settings() {
           {copied === 'yes' && <Note>Link copied.</Note>}
           {copied === 'failed' && <Note tone="warning">Couldn’t copy automatically. Select the link above and copy it.</Note>}
         </div>
-        <div className="setting-row">
-          <div className="row-title">Currency</div>
-          <div className="muted">{data.group.currency}</div>
+        <div className="card-pad">
+          <div className="row-title">
+            Currency {currencyLocked && <Stamp outline>Locked</Stamp>}
+          </div>
+          <div className="sub">
+            {currencyLocked
+              ? `Prices or repayments are already recorded in ${currencyInfo(mainCurrency).name} (${mainCurrency}), so the group’s main currency can no longer be changed: that would change what people owe. A gym that charges another currency can have its own; open the gym above.`
+              : 'The group’s main currency. Every gym uses it unless the gym is given its own. Amounts in different currencies are kept apart and never converted.'}
+          </div>
+          <SelectField
+            label="Main currency"
+            hideLabel
+            value={mainCurrency}
+            disabled={currencyLocked || currencySaving}
+            onChange={changeCurrency}
+            options={currencyCodes.map((code) => ({ value: code, label: currencyLabel(code) }))}
+          />
+          {currencyError && <Note tone="warning">{currencyError}</Note>}
         </div>
         <button type="button" className="link-row" onClick={exportCsv}>
           Export everything as CSV

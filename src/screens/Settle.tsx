@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Screen } from '../components/ui';
-import type { PairDebt } from '../core/ledger';
+import { currenciesInUse, type PairDebt } from '../core/ledger';
 import { formatDate, plural } from '../lib/dates';
-import { formatCents } from '../lib/money';
+import { formatMoney } from '../lib/money';
 import { useGroup } from '../state/GroupContext';
 
 const RECENT = 5;
@@ -12,16 +12,20 @@ export function Settle() {
   const { token, data, ledger, memberName, gymName } = useGroup();
   const [showAll, setShowAll] = useState(false);
   const base = `/g/${token}`;
-  const currency = data.group.currency;
-  const money = (cents: number) => formatCents(cents, currency);
+  const mainCurrency = data.group.currency;
+  // More than one currency in play: a gym with its own, or an entry left in another one.
+  const severalCurrencies =
+    new Set([...currenciesInUse(data), ...ledger.debts.map((d) => d.currency), ...data.repayments.map((r) => r.currency || mainCurrency)])
+      .size > 1;
 
   const repayments = [...data.repayments].sort((a, b) =>
     a.paid_on !== b.paid_on ? (a.paid_on < b.paid_on ? 1 : -1) : a.created_at < b.created_at ? 1 : -1,
   );
   const shownRepayments = showAll ? repayments : repayments.slice(0, RECENT);
 
-  /** Plain-language lines explaining how a pair's figure came about. */
+  /** Plain-language lines explaining how a pair's figure in one currency came about. */
   function explain(debt: PairDebt): string[] {
+    const money = (amount: number) => formatMoney(amount, debt.currency);
     const lines: string[] = [];
     for (const line of debt.lines) {
       const what = `${plural(line.passCount, `${gymName(line.gymId)} pass`)} at ${money(line.unitPriceCents)}`;
@@ -48,12 +52,12 @@ export function Settle() {
         </div>
       )}
       {ledger.debts.map((debt) => (
-        <div className="card card-pad debt-card" key={`${debt.debtorId}-${debt.creditorId}`}>
+        <div className="card card-pad debt-card" key={`${debt.debtorId}-${debt.creditorId}-${debt.currency}`}>
           <div className="debt-top">
             <div className="debt-title">
               {memberName(debt.debtorId)} owes {memberName(debt.creditorId)}
             </div>
-            <div className="debt-amount">{debt.amountCents > 0 ? money(debt.amountCents) : 'Not priced'}</div>
+            <div className="debt-amount">{debt.amountCents > 0 ? formatMoney(debt.amountCents, debt.currency) : 'Not priced'}</div>
           </div>
           {debt.amountCents > 0 && (
             <>
@@ -64,7 +68,8 @@ export function Settle() {
               </div>
               <Link
                 className="btn btn-outline"
-                to={`${base}/repay?from=${debt.debtorId}&to=${debt.creditorId}&amount=${debt.amountCents}`}
+                to={`${base}/repay?from=${debt.debtorId}&to=${debt.creditorId}&amount=${debt.amountCents}&currency=${debt.currency}`}
+                aria-label={severalCurrencies ? `Record repayment in ${debt.currency}` : undefined}
               >
                 Record repayment
               </Link>
@@ -97,7 +102,7 @@ export function Settle() {
                 </span>
                 <span className="sub">{formatDate(r.paid_on)}</span>
               </span>
-              <span className="row-amount">{money(r.amount_cents)}</span>
+              <span className="row-amount">{formatMoney(r.amount_cents, r.currency || mainCurrency)}</span>
             </Link>
           ))}
           {repayments.length > RECENT && (
@@ -108,8 +113,9 @@ export function Settle() {
         </div>
       )}
       <p className="hint">
-        Amounts are netted per pair. If two people owe each other, only the difference shows. Tap a repayment to change or
-        delete it.
+        Amounts are netted per pair. If two people owe each other, only the difference shows.
+        {severalCurrencies && ' Each currency is kept separate: nothing is converted, and a repayment only counts against what is owed in the currency it was paid in.'}{' '}
+        Tap a repayment to change or delete it.
       </p>
     </Screen>
   );

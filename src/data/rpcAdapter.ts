@@ -11,9 +11,17 @@ export function createRpcAdapter(rpc: RpcCaller): DataApi {
     await rpc(fn, { p_token: token, p_id: id });
   };
 
+  // For the optional currency of a gym or repayment the functions read
+  // "not sent" (null) as "keep what is stored" and a blank as "the group's
+  // main currency", so that calls from an older copy of the app, which never
+  // send it, cannot reset a currency.
+  const currencyArg = (currency: string | null | undefined) => (currency === undefined ? null : (currency ?? ''));
+
   return {
-    createGroup: (name, memberNames) => call<Group>('create_group', { p_name: name, p_member_names: memberNames }),
+    createGroup: (name, memberNames, currency) =>
+      call<Group>('create_group', { p_name: name, p_member_names: memberNames, p_currency: currency ?? null }),
     getGroupData: (token) => call<GroupData>('get_group_data', { p_token: token }),
+    setGroupCurrency: (token, currency) => call<Group>('set_group_currency', { p_token: token, p_currency: currency }),
 
     saveMember: (token, m) =>
       call<Member>('save_member', { p_token: token, p_id: m.id ?? null, p_name: m.name, p_active: m.active ?? null }),
@@ -26,6 +34,7 @@ export function createRpcAdapter(rpc: RpcCaller): DataApi {
         p_name: g.name,
         p_default_validity_days: g.default_validity_days,
         p_color: g.color ?? null,
+        p_currency: currencyArg(g.currency),
       }),
     deleteGym: remove('delete_gym'),
 
@@ -69,6 +78,7 @@ export function createRpcAdapter(rpc: RpcCaller): DataApi {
         p_to_member_id: r.to_member_id,
         p_amount_cents: r.amount_cents,
         p_paid_on: r.paid_on,
+        p_currency: currencyArg(r.currency),
       }),
     deleteRepayment: remove('delete_repayment'),
   };

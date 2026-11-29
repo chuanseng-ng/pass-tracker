@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { gymStyle } from '../components/PunchCard';
 import { Screen, Stamp } from '../components/ui';
 import { formatDate, formatDayMonth, monthLabel, plural } from '../lib/dates';
-import { formatCents } from '../lib/money';
+import { gymCurrency } from '../core/ledger';
+import { formatMoney } from '../lib/money';
 import { useGroup } from '../state/GroupContext';
 
 type Kind = 'all' | 'use' | 'purchase' | 'commented';
@@ -25,12 +26,13 @@ interface Entry {
 }
 
 export function History() {
-  const { token, data, ledger, memberName, gymName, gymColor, outletName } = useGroup();
+  const { token, data, ledger, memberName, gymName, gymColor, outletName, gym: gymById } = useGroup();
   const [person, setPerson] = useState('');
   const [gym, setGym] = useState('');
   const [kind, setKind] = useState<Kind>('all');
   const base = `/g/${token}`;
-  const currency = data.group.currency;
+  /** A purchase's price, in its gym's currency. */
+  const price = (amount: number, gymId: string) => formatMoney(amount, gymCurrency(gymById(gymId), data.group.currency));
   const place = (gymId: string, outletId: string | null) => [gymName(gymId), outletName(outletId)].filter(Boolean).join(' · ');
 
   const entries: Entry[] = [];
@@ -71,8 +73,8 @@ export function History() {
           : noPrice
             ? `expires ${formatDate(p.expires_on!)}`
             : noExpiry
-              ? formatCents(p.total_price_cents!, currency)
-              : `${formatCents(p.total_price_cents!, currency)} · expires ${formatDate(p.expires_on!)}`;
+              ? price(p.total_price_cents!, p.gym_id)
+              : `${price(p.total_price_cents!, p.gym_id)} · expires ${formatDate(p.expires_on!)}`;
       entries.push({
         kind: 'purchase',
         id: p.id,

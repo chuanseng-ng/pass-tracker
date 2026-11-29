@@ -6,7 +6,7 @@ import { Choice, HeaderLink, Note, Screen, TextField, friendlyError } from '../c
 import { balanceFor, computeLedger, previewUse, type Ledger, type UsePreview } from '../core/ledger';
 import { MAX_NOTE_LENGTH } from '../data/api';
 import { formatDate, isISODate, plural } from '../lib/dates';
-import { formatCents } from '../lib/money';
+import { formatMoney } from '../lib/money';
 import { useGroup } from '../state/GroupContext';
 
 /** "Who climbed" value for someone who is not a member; saved as used_by_id = null. */
@@ -18,8 +18,10 @@ export const COMMENT_SUGGESTIONS = ['Sold', 'Gifted', 'Guest'];
 /** The live note under the form: what saving this use would mean. */
 export function describeUse(
   preview: UsePreview,
-  f: { owner: string; climber: string; gym: string; count: number; date: string; sameMember: boolean; outside?: boolean; currency: string },
+  f: { owner: string; climber: string; gym: string; count: number; date: string; sameMember: boolean; outside?: boolean },
 ): { tone: 'info' | 'warning'; text: string } {
+  // The amount is in the gym's currency, which the preview carries.
+  const cost = formatMoney(preview.costCents, preview.currency);
   if (preview.ownShortfall > 0) {
     const has =
       preview.drawn === 0
@@ -47,7 +49,7 @@ export function describeUse(
   }
   const these = f.count === 1 ? 'this pass' : `these ${f.count} passes`;
   if (preview.unpricedPasses === 0) {
-    return { tone: 'info', text: `${f.climber} will owe ${f.owner} ${formatCents(preview.costCents, f.currency)} for ${these}.` };
+    return { tone: 'info', text: `${f.climber} will owe ${f.owner} ${cost} for ${these}.` };
   }
   if (preview.unpricedPasses === f.count) {
     return {
@@ -57,7 +59,7 @@ export function describeUse(
   }
   return {
     tone: 'warning',
-    text: `${f.climber} will owe ${f.owner} ${formatCents(preview.costCents, f.currency)} for ${plural(f.count - preview.unpricedPasses, 'pass')}. The other ${plural(preview.unpricedPasses, 'pass')} come from a batch with no price set yet.`,
+    text: `${f.climber} will owe ${f.owner} ${cost} for ${plural(f.count - preview.unpricedPasses, 'pass')}. The other ${plural(preview.unpricedPasses, 'pass')} come from a batch with no price set yet.`,
   };
 }
 
@@ -160,7 +162,6 @@ export function UseForm() {
       date,
       sameMember: ownerId === climberId,
       outside,
-      currency: data.group.currency,
     });
 
   const missing = !gymId

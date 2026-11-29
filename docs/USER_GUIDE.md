@@ -54,7 +54,9 @@ because the list gives whoever holds the phone a way back into the group.
 
 ![Home](images/1-home.png)
 
-- **You are owed / You owe**: your totals across everyone, and with whom.
+- **You are owed / You owe**: your totals across everyone, and with whom. If
+  your group uses more than one currency, each currency has its own line
+  (for example S$34.90 and RM 45.00); they are never added together.
   "plus 1 pass not priced yet" means there is also a pass whose cost can't be
   worked out yet (see [Price not set](#price-not-set)).
 - **Expiring soon**: your batches of passes that expire within 90 days.
@@ -140,6 +142,13 @@ Tap **Add purchase** when someone buys a batch of passes.
 You may leave **Total paid** or **Expires on** blank if you don't know them
 yet, and fill them in later from History.
 
+**Total paid is in the gym's currency.** The label shows which: "Total paid
+(S$)" for a gym on the group's currency, "Total paid (RM)" for a gym set to
+Malaysian ringgit, and so on. Picking a different gym switches it. For a
+currency with no cents (Japanese yen, Korean won, Indonesian rupiah,
+Vietnamese dong) enter a whole amount such as 15000; the app will not accept
+a decimal point. See [More than one currency](#more-than-one-currency).
+
 ## How expiry works
 
 - Each purchase is a separate batch with its own expiry date.
@@ -165,7 +174,10 @@ one punch card with everyone's passes together.
 - Amounts are **netted per pair**. If Ana owes Ben S$20 and Ben owes Ana S$5,
   the app shows only "Ana owes Ben S$15".
 - Fractions of a cent are kept while adding up; only the final figure for each
-  pair is rounded to the cent.
+  pair is rounded to the cent (or to the whole unit, for a currency with no
+  cents).
+- Each currency is kept on its own. See
+  [More than one currency](#more-than-one-currency).
 
 ### Settle up
 
@@ -194,6 +206,57 @@ straight away.
 
 Purchases brought over from the old spreadsheet have no price or expiry
 unless someone adds them.
+
+### More than one currency
+
+A group has one **main currency**, chosen when the group is created
+(Singapore dollars unless you pick another). Every gym uses it, unless you
+give a gym its **own currency**, which is what you do for a gym abroad. Every
+purchase at a gym is in that gym's currency.
+
+**Nothing is ever converted.** There are no exchange rates anywhere in the
+app. What people owe is kept separately for each currency:
+
+- A pair of people can have one amount per currency, for example "Ben owes
+  Ana S$34.90" and "Ben owes Ana RM 25.00". Settle up shows these as separate
+  entries, and Home lists one amount per currency.
+- Netting only happens **within** a currency. If Ben owes Ana S$20 and Ana
+  owes Ben RM 45, both stay as they are; neither cancels the other.
+- A repayment is recorded in **one** currency and only reduces what is owed in
+  that currency. **Record repayment** opens in the currency of the entry you
+  tapped. The **Currency** choice on the form lists the currencies your group
+  uses (the main one and each gym's own); it only appears when there is more
+  than one.
+
+![Settle up with two currencies and a repayment in ringgit](images/8-settle-two-currencies.png)
+
+In the picture, Ben repaid RM 20.00, so only the ringgit amount went down.
+
+**Giving an overseas gym its own currency.** In Settings, tap the gym (or
+**Add a gym**), choose the currency under **Currency**, and save. "Group
+currency" means the gym follows the group's main currency.
+
+**The currencies you can choose** are SGD, MYR, USD, EUR, GBP, AUD, NZD, CAD,
+HKD, CNY, TWD, THB, PHP, INR and CHF, and four with no cents: JPY, KRW, IDR
+and VND. Amounts are shown with a symbol that says which currency it is, such
+as S$, RM, US$, A$, HK$, NT$, CN¥ or JP¥.
+
+**Why a currency can become locked.** The app stores an amount as a number;
+the currency comes from the gym (or the group). Changing the currency later
+would turn S$174.50 into RM 174.50 without anyone noticing, and change what
+people owe. So:
+
+- A **gym's currency is locked** once that gym has a purchase with a price.
+- The **group's main currency is locked** once there is a priced purchase at a
+  gym that uses the main currency, or a repayment recorded in the main
+  currency.
+
+The form says so when this has happened. Set currencies before entering
+prices. If a gym really was entered in the wrong currency, either add a new
+gym with the right one, or clear the prices on that gym's purchases in
+History, change the currency, and enter the prices again.
+
+History and the CSV export show each amount in its own currency.
 
 ## History: checking and correcting entries
 
@@ -235,7 +298,14 @@ purchase.
   the group, and is only for telling gyms apart.
 - **Share link**: tap **Copy link** to send the group link to someone. See the
   warning at the top of this guide.
-- **Currency**: Singapore dollars. This can't be changed at the moment.
+- **Gym currency**: under **Currency** on the same form. Leave it on **Group
+  currency** for a local gym, or choose the currency an overseas gym charges.
+  A gym with its own currency shows the code (for example MYR) in the gym
+  list. It locks once the gym has a purchase with a price; see
+  [More than one currency](#more-than-one-currency).
+- **Currency** (under **Group**): the group's main currency. Choose another
+  from the list to change it. It shows **LOCKED** once prices or repayments
+  have been recorded in it, and can't be changed after that.
 - **Appearance** (under **This device**): choose **System**, **Light** or
   **Dark**. System follows your phone or computer's own light/dark setting and
   is the default. The choice is remembered on that device only, so everyone in
@@ -246,7 +316,9 @@ purchase.
 ## Starting a new group
 
 Open the app's start page (the address without `/g/…`), enter a group name and
-the people in it, and tap **Create group**. You are shown the group's link:
+the people in it, choose the group's **Main currency** (Singapore dollars
+unless you change it; it is what your passes are usually paid in), and tap
+**Create group**. You are shown the group's link:
 copy it and send it to the others. Keep it somewhere safe. There is no way to
 look it up again if everyone loses it.
 
@@ -255,5 +327,6 @@ look it up again if everyone loses it.
 - Anyone with the link can view and edit everything. There are no individual
   logins yet.
 - The app does not record who made a change.
-- One currency (SGD).
+- Amounts in different currencies are never converted or added together, and
+  a currency can't be changed once prices are recorded in it.
 - You need an internet connection to see or save entries.

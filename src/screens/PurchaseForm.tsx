@@ -2,9 +2,10 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { GymChoice } from '../components/GymChoice';
 import { Choice, HeaderLink, Note, Screen, TextField, friendlyError } from '../components/ui';
-import { addDays, balanceFor } from '../core/ledger';
+import { addDays, balanceFor, gymCurrency } from '../core/ledger';
+import { currencyInfo } from '../lib/currencies';
 import { isISODate } from '../lib/dates';
-import { centsToInput, formatCents, parseMoneyToCents } from '../lib/money';
+import { amountToInput, currencySymbol, formatMoney, moneyError, parseMoney } from '../lib/money';
 import { useGroup } from '../state/GroupContext';
 
 export function PurchaseForm() {
@@ -28,7 +29,10 @@ export function PurchaseForm() {
         outletId: editing.outlet_id,
         ownerId: editing.owner_id,
         count: String(editing.pass_count),
-        price: editing.total_price_cents === null ? '' : centsToInput(editing.total_price_cents),
+        price:
+          editing.total_price_cents === null
+            ? ''
+            : amountToInput(editing.total_price_cents, gymCurrency(gymById(editing.gym_id), data.group.currency)),
         boughtOn: editing.purchased_on,
         expiresOn: editing.expires_on ?? '',
         // Never overwrite an expiry (or a deliberate blank) on an existing batch.
@@ -71,20 +75,29 @@ export function PurchaseForm() {
   const outlets = outletsOf(gymId);
   const payers = data.members.filter((m) => m.active || m.id === ownerId);
   const countNumber = /^\d+$/.test(count.trim()) ? Number(count) : NaN;
-  const priceCents = price.trim() === '' ? null : parseMoneyToCents(price);
-  const priceValid = price.trim() === '' || priceCents !== null;
+  // The price is in the chosen gym's currency; switching gym switches the currency.
+  const currency = gymCurrency(gym, data.group.currency);
+  const parsedPrice = price.trim() === '' ? null : parseMoney(price, currency);
+  const priceCents = parsedPrice?.ok ? parsedPrice.amount : null;
   const cancelTo = editing ? (returnTo === 'settle' ? `${base}/settle` : `${base}/history`) : returnTo === 'use' ? `${base}/use` : base;
 
   /** Follow the gym default until the person types their own expiry. */
   const withExpiry = (next: typeof form) =>
     next.expiryTouched ? next : { ...next, expiresOn: defaultExpiry(next.gymId, next.boughtOn) };
 
+  /**
+   * What counts as a valid amount depends on the gym's currency, so a
+   * message about the amount is dropped as soon as either is changed.
+   */
+  const clearPriceError = () =>
+    setErrors((current) => Object.fromEntries(Object.entries(current).filter(([field]) => field !== 'price')));
+
   function validate(): Record<string, string> {
     const found: Record<string, string> = {};
     if (!gymId) found.gym = 'Choose a gym.';
     if (!ownerId) found.owner = 'Choose who paid.';
     if (!(countNumber >= 1)) found.count = 'Enter how many passes, as a whole number of 1 or more.';
-    if (!priceValid) found.price = 'Enter the amount like 200 or 174.50, or leave it blank.';
+    if (parsedPrice && !parsedPrice.ok) found.price = moneyError(parsedPrice.reason, currency, ', or leave it blank');
     if (!isISODate(boughtOn)) found.boughtOn = 'Enter the date bought.';
     if (expiresOn && !isISODate(expiresOn)) found.expiresOn = 'Enter a date, or leave it blank.';
     else if (expiresOn && isISODate(boughtOn) && expiresOn < boughtOn) found.expiresOn = 'Expiry can’t be before the date bought.';
@@ -157,6 +170,7 @@ export function PurchaseForm() {
             onChange={(g) => {
               const gymOutlets = outletsOf(g);
               setForm(withExpiry({ ...form, gymId: g, outletId: gymOutlets.length === 1 ? gymOutlets[0].id : null }));
+              clearPriceError();
             }}
           />
           {errors.gym && (
@@ -199,19 +213,28 @@ export function PurchaseForm() {
             onChange={(v) => setForm({ ...form, count: v })}
           />
           <TextField
-            label="Total paid (S$)"
-            inputMode="decimal"
+            label={`Total paid (${currencySymbol(currency)})`}
+            inputMode={currencyInfo(currency).decimals === 0 ? 'numeric' : 'decimal'}
             value={price}
             error={errors.price}
             placeholder="Optional"
-            onChange={(v) => setForm({ ...form, price: v })}
+            onChange={(v) => {
+              setForm({ ...form, price: v });
+              clearPriceError();
+            }}
           />
         </div>
 
+        {gym && currency !== data.group.currency && (
+          <p className="hint">
+            {gym.name} is priced in {currencyInfo(currency).name} ({currency}), not the group’s {data.group.currency}. What
+            people owe for these passes stays in {currency}.
+          </p>
+        )}
+
         {priceCents !== null && countNumber >= 1 ? (
           <Note>
-            {formatCents(priceCents / countNumber, data.group.currency)} per pass. This is what others repay when they use
-            one.
+            {formatMoney(priceCents / countNumber, currency)} per pass. This is what others repay when they use one.
           </Note>
         ) : (
           price.trim() === '' && (

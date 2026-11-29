@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { HoldMark, Note, TextField, friendlyError } from '../components/ui';
+import { HoldMark, Note, SelectField, TextField, friendlyError } from '../components/ui';
 import type { Group } from '../core/ledger';
 import type { DataApi } from '../data/api';
+import { CURRENCIES, DEFAULT_CURRENCY, currencyLabel } from '../lib/currencies';
 import { forgetGroup, parseGroupLink, readRecentGroups } from '../lib/recentGroups';
 
 export function Landing({ api, localOnly }: { api: DataApi; localOnly: boolean }) {
@@ -12,6 +13,7 @@ export function Landing({ api, localOnly }: { api: DataApi; localOnly: boolean }
   const [pasted, setPasted] = useState('');
   const [pasteError, setPasteError] = useState<string | null>(null);
   const [name, setName] = useState('');
+  const [currency, setCurrency] = useState(DEFAULT_CURRENCY);
   const [members, setMembers] = useState(['', '']);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +33,7 @@ export function Landing({ api, localOnly }: { api: DataApi; localOnly: boolean }
     setSaving(true);
     setError(null);
     try {
-      setCreated(await api.createGroup(name.trim(), names));
+      setCreated(await api.createGroup(name.trim(), names, currency));
     } catch (e) {
       setError(friendlyError(e));
     }
@@ -193,6 +195,17 @@ export function Landing({ api, localOnly }: { api: DataApi; localOnly: boolean }
           )}
           <p className="hint">You can add, rename or deactivate people later in Settings.</p>
         </fieldset>
+        <div className="field">
+          <SelectField
+            label="Main currency"
+            value={currency}
+            onChange={setCurrency}
+            options={CURRENCIES.map((c) => ({ value: c.code, label: currencyLabel(c.code) }))}
+          />
+          <p className="hint">
+            What your passes are usually paid in. A gym abroad can be given its own currency later, in Settings.
+          </p>
+        </div>
         {error && <Note tone="warning">{error}</Note>}
       </main>
       <div className="bottom">

@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { gymStyle } from '../components/PunchCard';
-import { HeaderLink, Note, Screen, TextField, friendlyError } from '../components/ui';
+import { HeaderLink, Note, Screen, SelectField, TextField, friendlyError } from '../components/ui';
+import { gymCurrencyLocked } from '../core/ledger';
+import { CURRENCIES, currencyInfo, currencyLabel } from '../lib/currencies';
 import { GYM_COLORS, automaticColorFor, gymColorByKey, isGymColorKey } from '../lib/gymColors';
 import { useGroup } from '../state/GroupContext';
 
@@ -25,6 +27,19 @@ export function GymForm() {
   const savedColor = editing?.color;
   const [color, setColor] = useState<string | null>(isGymColorKey(savedColor) ? savedColor : null);
   const automatic = automaticColorFor(data.gyms, editing?.id);
+  /** A currency code, or '' for the group's main currency. */
+  const [currency, setCurrency] = useState(editing?.currency ?? '');
+  const mainCurrency = data.group.currency;
+  const currencyLocked = editing ? gymCurrencyLocked(data, editing.id) : false;
+  const effectiveCurrency = currency || mainCurrency;
+  const currencyOptions = [
+    { value: '', label: `Group currency (${mainCurrency})` },
+    // The gym's own code is always offered, even if it is not one the app lists.
+    ...[...new Set([...CURRENCIES.map((c) => c.code), ...(editing?.currency ? [editing.currency] : [])])].map((code) => ({
+      value: code,
+      label: currencyLabel(code),
+    })),
+  ];
   const [outlets, setOutlets] = useState<OutletDraft[]>(() => (editing ? outletsOf(editing.id).map((o) => ({ id: o.id, name: o.name })) : []));
   const [newOutlet, setNewOutlet] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -64,7 +79,7 @@ export function GymForm() {
     setError(null);
     try {
       await mutate(async (api, t) => {
-        const gym = await api.saveGym(t, { id: editing?.id, name: name.trim(), default_validity_days: daysNumber, color });
+        const gym = await api.saveGym(t, { id: editing?.id, name: name.trim(), default_validity_days: daysNumber, color, currency: currency || null });
         const before = new Map((editing ? outletsOf(editing.id) : []).map((o) => [o.id, o.name]));
         // Removals first, so a freed-up name can be reused in the same save.
         for (const o of outlets) if (o.id && o.removed) await api.deleteOutlet(t, o.id);
@@ -150,6 +165,17 @@ export function GymForm() {
               ? `Automatic gives this gym a colour no other gym is using: ${automatic.name} at the moment.`
               : `${gymColorByKey(color)?.name ?? 'This colour'} will be used for this gym, for everyone in the group.`}{' '}
             The colour is only for telling gyms apart.
+          </p>
+        </div>
+
+        <div className="field">
+          <SelectField label="Currency" value={currency} onChange={setCurrency} options={currencyOptions} disabled={currencyLocked} />
+          <p className="hint">
+            {currencyLocked
+              ? `Locked: this gym already has purchases with a price in ${currencyInfo(effectiveCurrency).name} (${effectiveCurrency}), and changing the currency would change what people owe. For another currency, add a new gym.`
+              : currency === ''
+                ? `Passes bought here are priced in the group’s main currency, ${mainCurrency}. For a gym abroad, choose the currency it charges; what people owe is then kept separately in that currency and never converted.`
+                : `Passes bought here are priced in ${currencyInfo(currency).name} (${currency}). What people owe for them is kept separately in that currency and never converted.`}
           </p>
         </div>
 

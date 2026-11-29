@@ -445,6 +445,27 @@ a.btn-dashed:hover {
 .input[aria-invalid='true'] {
   border-color: var(--danger);
 }
+/* A drop-down that looks like the text inputs (choosing a currency). */
+.select {
+  padding-right: 34px;
+  background: var(--card) var(--arrow) no-repeat right 14px center;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.select:disabled {
+  background-color: var(--ground);
+  background-image: none;
+  color: var(--muted);
+  opacity: 1;
+  cursor: default;
+}
+/* Amounts in more than one currency, one per line (Home). */
+.stat-value-many {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 20px;
+}
 
 .field-error {
   font-size: 13px;

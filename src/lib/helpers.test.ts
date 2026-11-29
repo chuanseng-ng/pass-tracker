@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest';
 import type { GroupData } from '../core/ledger';
 import { buildCsv } from './csv';
 import { formatDate, formatDayMonth, isISODate, monthLabel, plural, todayISO } from './dates';
-import { centsToInput, currencySymbol, formatCents, parseMoneyToCents } from './money';
+import { amountToInput, currencySymbol, formatMoney, parseMoney } from './money';
+
+// The Singapore-dollar behaviour, which must stay exactly as it was before
+// other currencies existed. Other currencies are covered in currencies.test.ts.
+const formatCents = (cents: number, currency = 'SGD') => formatMoney(cents, currency);
+const centsToInput = (cents: number) => amountToInput(cents, 'SGD');
+const parseMoneyToCents = (input: string): number | null => {
+  const parsed = parseMoney(input, 'SGD');
+  return parsed.ok ? parsed.amount : null;
+};
 
 describe('formatCents', () => {
   it('formats cents as Singapore dollars', () => {
@@ -24,9 +33,9 @@ describe('formatCents', () => {
     expect(formatCents(-0.2)).toBe('S$0.00');
   });
 
-  it('falls back to the currency code for currencies it has no symbol for', () => {
+  it('falls back to the currency code for a currency the app does not list', () => {
     expect(currencySymbol('SGD')).toBe('S$');
-    expect(formatCents(1000, 'EUR')).toBe('EUR 10.00');
+    expect(formatCents(1000, 'XTS')).toBe('XTS 10.00');
   });
 });
 

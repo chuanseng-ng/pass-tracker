@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Choice, HeaderLink, Note, Screen, TextField, friendlyError } from '../components/ui';
-import { computeLedger } from '../core/ledger';
+import { computeLedger, currenciesInUse } from '../core/ledger';
+import { currencyInfo, isCurrencyCode } from '../lib/currencies';
 import { isISODate } from '../lib/dates';
-import { centsToInput, formatCents, parseMoneyToCents } from '../lib/money';
+import { amountToInput, currencySymbol, formatMoney, moneyError, parseMoney } from '../lib/money';
 import { useGroup } from '../state/GroupContext';
 
 export function RepaymentForm() {
@@ -14,16 +15,29 @@ export function RepaymentForm() {
   const base = `/g/${token}`;
   const editing = id ? data.repayments.find((r) => r.id === id) : undefined;
 
-  const [form, setForm] = useState(() =>
-    editing
-      ? { fromId: editing.from_member_id, toId: editing.to_member_id, amount: centsToInput(editing.amount_cents), date: editing.paid_on }
-      : {
-          fromId: params.get('from') ?? '',
-          toId: params.get('to') ?? '',
-          amount: params.get('amount') ? centsToInput(Number(params.get('amount'))) : '',
-          date: today,
-        },
-  );
+  const mainCurrency = data.group.currency;
+  const [form, setForm] = useState(() => {
+    if (editing) {
+      const currency = editing.currency || mainCurrency;
+      return {
+        fromId: editing.from_member_id,
+        toId: editing.to_member_id,
+        currency,
+        amount: amountToInput(editing.amount_cents, currency),
+        date: editing.paid_on,
+      };
+    }
+    // "Record repayment" on Settle up opens this in that debt's currency.
+    const wanted = params.get('currency');
+    const currency = isCurrencyCode(wanted) ? wanted : mainCurrency;
+    return {
+      fromId: params.get('from') ?? '',
+      toId: params.get('to') ?? '',
+      currency,
+      amount: params.get('amount') ? amountToInput(Number(params.get('amount')), currency) : '',
+      date: today,
+    };
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -36,19 +50,28 @@ export function RepaymentForm() {
     );
   }
 
-  const { fromId, toId, amount, date } = form;
+  const { fromId, toId, currency, amount, date } = form;
   const people = data.members.filter((m) => m.active || m.id === fromId || m.id === toId);
   const options = people.map((m) => ({ value: m.id, label: m.name }));
-  const cents = parseMoneyToCents(amount);
-  const currency = data.group.currency;
+  const parsed = parseMoney(amount, currency);
+  const cents = parsed.ok ? parsed.amount : null;
+  // Only currencies the group uses: its main one and each gym's own. (Plus the
+  // one this form was opened in, in case its gym has since changed currency.)
+  const currencies = [...new Set([...currenciesInUse(data), currency])];
 
-  // What the payer owes the receiver, leaving out the repayment being edited.
-  let owed = 0;
-  if (fromId && toId && fromId !== toId) {
+  // What the payer owes the receiver in this currency, leaving out the repayment being edited.
+  const owedIn = (code: string): number => {
+    if (!fromId || !toId || fromId === toId) return 0;
     const ledger = computeLedger({ ...data, repayments: data.repayments.filter((r) => r.id !== editing?.id) }, today);
-    const debt = ledger.debts.find((d) => d.debtorId === fromId && d.creditorId === toId);
-    owed = debt?.amountCents ?? 0;
-  }
+    return ledger.debts.find((d) => d.debtorId === fromId && d.creditorId === toId && d.currency === code)?.amountCents ?? 0;
+  };
+  const owed = owedIn(currency);
+  /** An amount typed in one currency means nothing in another, so start again from what is owed in the new one. */
+  const changeCurrency = (code: string) => {
+    if (code === currency) return;
+    const debt = owedIn(code);
+    setForm({ ...form, currency: code, amount: debt > 0 ? amountToInput(debt, code) : '' });
+  };
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -56,7 +79,10 @@ export function RepaymentForm() {
     if (!fromId) found.from = 'Choose who paid.';
     if (!toId) found.to = 'Choose who was paid.';
     else if (fromId === toId) found.to = 'Choose two different people.';
-    if (cents === null || cents <= 0) found.amount = 'Enter an amount above zero, like 17.45.';
+    if (!parsed.ok && parsed.reason !== 'invalid') found.amount = moneyError(parsed.reason, currency);
+    else if (cents === null || cents <= 0) {
+      found.amount = `Enter an amount above zero, like ${currencyInfo(currency).decimals === 0 ? '3000' : '17.45'}.`;
+    }
     if (!isISODate(date)) found.date = 'Enter the date paid.';
     setErrors(found);
     if (Object.keys(found).length > 0 || saving) return;
@@ -64,7 +90,7 @@ export function RepaymentForm() {
     setError(null);
     try {
       await mutate((api, t) =>
-        api.saveRepayment(t, { id: editing?.id, from_member_id: fromId, to_member_id: toId, amount_cents: cents!, paid_on: date }),
+        api.saveRepayment(t, { id: editing?.id, from_member_id: fromId, to_member_id: toId, amount_cents: cents!, paid_on: date, currency }),
       );
       navigate(`${base}/settle`);
     } catch (e) {
@@ -108,10 +134,24 @@ export function RepaymentForm() {
             </div>
           )}
         </div>
+        {currencies.length > 1 && (
+          <div className="field">
+            <Choice
+              label="Currency"
+              options={currencies.map((c) => ({ value: c, label: c }))}
+              value={currency}
+              onChange={changeCurrency}
+            />
+            <p className="hint">
+              The currency that was actually paid. It only reduces what is owed in {currencyInfo(currency).name} ({currency});
+              nothing is converted.
+            </p>
+          </div>
+        )}
         <div className="two-col">
           <TextField
-            label="Amount (S$)"
-            inputMode="decimal"
+            label={`Amount (${currencySymbol(currency)})`}
+            inputMode={currencyInfo(currency).decimals === 0 ? 'numeric' : 'decimal'}
             value={amount}
             error={errors.amount}
             onChange={(v) => setForm({ ...form, amount: v })}
@@ -122,10 +162,10 @@ export function RepaymentForm() {
         {fromId && toId && fromId !== toId && (
           <Note tone={cents !== null && cents > owed ? 'warning' : 'info'}>
             {owed > 0
-              ? `${memberName(fromId)} owes ${memberName(toId)} ${formatCents(owed, currency)}. Paying part of it is fine.`
-              : `${memberName(fromId)} doesn’t owe ${memberName(toId)} anything right now.`}
+              ? `${memberName(fromId)} owes ${memberName(toId)} ${formatMoney(owed, currency)}. Paying part of it is fine.`
+              : `${memberName(fromId)} doesn’t owe ${memberName(toId)} anything${currencies.length > 1 ? ` in ${currency}` : ''} right now.`}
             {cents !== null && cents > owed &&
-              ` This is ${formatCents(cents - owed, currency)} more, so ${memberName(toId)} would then owe ${memberName(fromId)} the difference.`}
+              ` This is ${formatMoney(cents - owed, currency)} more, so ${memberName(toId)} would then owe ${memberName(fromId)} the difference.`}
           </Note>
         )}
         {error && <Note tone="warning">{error}</Note>}

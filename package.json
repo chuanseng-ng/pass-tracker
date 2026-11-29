@@ -13,7 +13,8 @@
     "test:sql": "psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -q -f supabase/checks/functions_check.sql",
     "import:xlsx": "tsx scripts/import-xlsx.ts",
     "dev:rpc": "tsx scripts/dev-rpc-server.ts",
-    "e2e": "node e2e/walkthrough.mjs"
+    "e2e": "node e2e/walkthrough.mjs",
+    "e2e:currencies": "node e2e/two-currencies.mjs"
   },
   "repository": {
     "type": "git",

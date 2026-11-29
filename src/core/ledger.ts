@@ -6,9 +6,17 @@
  * ever stored, so editing or deleting a row simply means calling this again.
  *
  * Dates are ISO strings (YYYY-MM-DD) and compare correctly as plain strings.
- * Money is integer cents; debt sums keep exact fractions and are rounded to
- * cents only once per pair of people.
+ *
+ * Money is a whole number of the currency's minor unit (cents for a
+ * two-decimal currency, whole units for one without cents; the `...Cents`
+ * names are historical). Every amount belongs to one currency: a purchase is
+ * in its gym's currency, which falls back to the group's main currency, and a
+ * repayment says which currency it was paid in. Debts are kept separately per
+ * currency and nothing is ever converted. Debt sums keep exact fractions and
+ * are rounded to the minor unit only once per pair of people per currency.
  */
+
+import { DEFAULT_CURRENCY } from '../lib/currencies';
 
 // ---------------------------------------------------------------- row types
 
@@ -18,6 +26,7 @@ export interface Group {
   id: string;
   name: string;
   share_token: string;
+  /** The group's main currency: used by every gym that has none of its own. */
   currency: string;
 }
 
@@ -36,6 +45,8 @@ export interface Gym {
   default_validity_days: number | null;
   /** A palette key chosen in Settings (src/lib/gymColors.ts); null or missing = automatic. Presentation only. */
   color?: string | null;
+  /** The currency of every purchase at this gym; null or missing = the group's main currency. */
+  currency?: string | null;
 }
 
 export interface Outlet {
@@ -80,6 +91,8 @@ export interface Repayment {
   from_member_id: string;
   to_member_id: string;
   amount_cents: number;
+  /** The currency that was paid; null or missing = the group's main currency. */
+  currency?: string | null;
   paid_on: ISODate;
   created_at: string;
 }
@@ -94,8 +107,14 @@ export interface GroupData {
   repayments: Repayment[];
 }
 
-/** The only rows the ledger needs. */
-export type LedgerRows = Pick<GroupData, 'purchases' | 'uses' | 'repayments'>;
+/**
+ * The only rows the ledger needs. `group` and `gyms` are read for currencies
+ * alone; without them everything is in one currency.
+ */
+export type LedgerRows = Pick<GroupData, 'purchases' | 'uses' | 'repayments'> & {
+  group?: Pick<Group, 'currency'>;
+  gyms?: Pick<Gym, 'id' | 'currency'>[];
+};
 
 // ------------------------------------------------------------- result types
 
@@ -154,8 +173,10 @@ export interface DebtLine {
   debtorId: string;
   creditorId: string;
   gymId: string;
+  /** The gym's currency. */
+  currency: string;
   passCount: number;
-  /** Per-pass price in cents; can be fractional (e.g. 1000 / 3). */
+  /** Per-pass price in minor units; can be fractional (e.g. 1000 / 3). */
   unitPriceCents: number;
 }
 
@@ -164,15 +185,22 @@ export interface UnpricedDebt {
   debtorId: string;
   creditorId: string;
   gymId: string;
+  /** The currency the price will be in once it is set (the gym's). */
+  currency: string;
   purchaseId: string;
   passCount: number;
 }
 
+/**
+ * What one person owes another in one currency. A pair of people has one of
+ * these per currency, each with its own direction, netting and repayments.
+ */
 export interface PairDebt {
-  /** Net direction: `debtorId` owes `creditorId` `amountCents`. */
+  /** Net direction: `debtorId` owes `creditorId` `amountCents` of `currency`. */
   debtorId: string;
   creditorId: string;
-  /** Net amount after netting both directions and repayments. Never negative. */
+  currency: string;
+  /** Net amount after netting both directions and repayments in this currency. Never negative. */
   amountCents: number;
   lines: DebtLine[];
   /** Repayments already made in the net direction (debtor to creditor). */
@@ -184,16 +212,24 @@ export interface PairDebt {
 
 export interface Ledger {
   today: ISODate;
+  /** The group's main currency. */
+  mainCurrency: string;
   batches: BatchState[];
   balances: Balance[];
   expiring: ExpiryWarning[];
   useResults: Map<string, UseResult>;
   shortfalls: Shortfall[];
-  /** Only pairs with money outstanding or unpriced passes between them. */
+  /**
+   * One entry per pair of people per currency, and only those with money
+   * outstanding or unpriced passes between them. The main currency comes
+   * first, then the others by code.
+   */
   debts: PairDebt[];
 }
 
+/** One member's position in one currency. */
 export interface MemberSummary {
+  currency: string;
   owedToMeCents: number;
   owedToMeFrom: string[];
   iOweCents: number;
@@ -223,9 +259,11 @@ export interface UsePreview {
   otherShortfall: number;
   /** True when saving would not create any new shortfall. */
   ok: boolean;
+  /** The currency of `costCents`: the gym's. */
+  currency: string;
   /**
    * What the climber would owe the owner for the priced passes drawn, rounded
-   * to cents. Zero when the climber is the owner.
+   * to the currency's minor unit. Zero when the climber is the owner.
    */
   costCents: number;
   /** Passes drawn from batches with no price (someone else's passes only). */
@@ -317,6 +355,54 @@ function compareUses(a: Use, b: Use): number {
 
 const key = (...parts: string[]) => parts.join('|');
 
+// --------------------------------------------------------------- currencies
+
+/** The group's main currency. */
+export function mainCurrencyOf(rows: Pick<LedgerRows, 'group'>): string {
+  return rows.group?.currency || DEFAULT_CURRENCY;
+}
+
+/** A gym's own currency, or the main currency when it has none. */
+export function gymCurrency(gym: Pick<Gym, 'currency'> | undefined, mainCurrency: string): string {
+  return gym?.currency || mainCurrency;
+}
+
+/** Looks up the currency of a gym by id; an unknown gym is in the main currency. */
+function gymCurrencyLookup(rows: Pick<LedgerRows, 'group' | 'gyms'>): (gymId: string) => string {
+  const main = mainCurrencyOf(rows);
+  const byGym = new Map((rows.gyms ?? []).map((g) => [g.id, gymCurrency(g, main)]));
+  return (gymId) => byGym.get(gymId) ?? main;
+}
+
+/** The currencies a group uses: its main currency first, then each gym's own, in gym order. */
+export function currenciesInUse(rows: Pick<LedgerRows, 'group' | 'gyms'>): string[] {
+  const main = mainCurrencyOf(rows);
+  return [...new Set([main, ...(rows.gyms ?? []).map((g) => gymCurrency(g, main))])];
+}
+
+/**
+ * A gym's currency is fixed once the gym has any purchase with a price:
+ * changing it would relabel those amounts and so change what people owe.
+ * The database enforces the same rule.
+ */
+export function gymCurrencyLocked(rows: Pick<LedgerRows, 'purchases'>, gymId: string): boolean {
+  return rows.purchases.some((p) => p.gym_id === gymId && p.total_price_cents !== null);
+}
+
+/**
+ * The main currency is fixed once anything is recorded in it: a priced
+ * purchase at a gym that has no currency of its own, or a repayment in the
+ * main currency. The database enforces the same rule.
+ */
+export function mainCurrencyLocked(rows: LedgerRows): boolean {
+  const inheriting = new Set((rows.gyms ?? []).filter((g) => !g.currency).map((g) => g.id));
+  const known = new Set((rows.gyms ?? []).map((g) => g.id));
+  return (
+    rows.purchases.some((p) => p.total_price_cents !== null && (inheriting.has(p.gym_id) || !known.has(p.gym_id))) ||
+    rows.repayments.some((r) => !r.currency)
+  );
+}
+
 // --------------------------------------------------------------- the ledger
 
 export function computeLedger(
@@ -324,6 +410,9 @@ export function computeLedger(
   today: ISODate,
   expiryWarningDays: number = DEFAULT_EXPIRY_WARNING_DAYS,
 ): Ledger {
+  const mainCurrency = mainCurrencyOf(rows);
+  const currencyOfGym = gymCurrencyLookup(rows);
+
   // 1. Batches, grouped per owner per gym in draw order.
   const batches: BatchState[] = rows.purchases.map((purchase) => ({
     purchase,
@@ -342,9 +431,16 @@ export function computeLedger(
   // 2. Uses in date order draw from batches; uses of someone else's passes create debt.
   const useResults = new Map<string, UseResult>();
   const shortfalls: Shortfall[] = [];
-  const owed = new Map<string, Frac>(); // "debtor|creditor" -> exact cents
+  const owed = new Map<string, Frac>(); // "debtor|creditor|currency" -> exact minor units
   const lineMap = new Map<string, DebtLine>();
   const unpricedMap = new Map<string, UnpricedDebt>();
+  // Every pair of people with something between them in a currency: "a|b|currency", a < b.
+  const pairs = new Map<string, { a: string; b: string; currency: string }>();
+  const notePair = (x: string, y: string, currency: string) => {
+    if (x === y) return;
+    const [a, b] = x < y ? [x, y] : [y, x];
+    pairs.set(key(a, b, currency), { a, b, currency });
+  };
 
   for (const use of [...rows.uses].sort(compareUses)) {
     let need = use.pass_count;
@@ -361,6 +457,9 @@ export function computeLedger(
       // Debts are only between members: the owner's own use, or a use by
       // someone outside the group, takes passes but owes nothing.
       if (use.used_by_id === null || use.used_by_id === use.owner_id) continue;
+      // The price is in the currency of the gym the batch was bought at.
+      const currency = currencyOfGym(p.gym_id);
+      notePair(use.used_by_id, use.owner_id, currency);
       if (p.total_price_cents === null) {
         const k = key(use.used_by_id, use.owner_id, p.id);
         const existing = unpricedMap.get(k);
@@ -370,6 +469,7 @@ export function computeLedger(
             debtorId: use.used_by_id,
             creditorId: use.owner_id,
             gymId: p.gym_id,
+            currency,
             purchaseId: p.id,
             passCount: take,
           });
@@ -377,7 +477,7 @@ export function computeLedger(
       } else {
         const unit = frac(p.total_price_cents, p.pass_count);
         const cost = frac(BigInt(take) * unit.n, unit.d);
-        const pairKey = key(use.used_by_id, use.owner_id);
+        const pairKey = key(use.used_by_id, use.owner_id, currency);
         owed.set(pairKey, add(owed.get(pairKey) ?? ZERO, cost));
         const lineKey = key(pairKey, p.gym_id, `${unit.n}/${unit.d}`);
         const line = lineMap.get(lineKey);
@@ -387,6 +487,7 @@ export function computeLedger(
             debtorId: use.used_by_id,
             creditorId: use.owner_id,
             gymId: p.gym_id,
+            currency,
             passCount: take,
             unitPriceCents: Number(unit.n) / Number(unit.d),
           });
@@ -439,32 +540,27 @@ export function computeLedger(
   }
   expiring.sort((a, b) => cmp(a.expiresOn, b.expiresOn) || cmp(a.purchaseId, b.purchaseId));
 
-  // 4. Debts: net both directions and repayments per pair, round once.
-  const repaid = new Map<string, number>(); // "from|to" -> cents
+  // 4. Debts: net both directions and repayments per pair within one
+  //    currency, round once. Currencies never mix: a repayment only counts
+  //    against the debt in the currency it was paid in.
+  const repaid = new Map<string, number>(); // "from|to|currency" -> minor units
   for (const r of rows.repayments) {
-    const k = key(r.from_member_id, r.to_member_id);
+    const currency = r.currency || mainCurrency;
+    const k = key(r.from_member_id, r.to_member_id, currency);
     repaid.set(k, (repaid.get(k) ?? 0) + r.amount_cents);
+    notePair(r.from_member_id, r.to_member_id, currency);
   }
-  const pairs = new Map<string, [string, string]>();
-  const notePair = (x: string, y: string) => {
-    if (x === y) return;
-    const [a, b] = x < y ? [x, y] : [y, x];
-    pairs.set(key(a, b), [a, b]);
-  };
-  for (const k of owed.keys()) notePair(...(k.split('|') as [string, string]));
-  for (const k of repaid.keys()) notePair(...(k.split('|') as [string, string]));
-  for (const u of unpricedMap.values()) notePair(u.debtorId, u.creditorId);
 
   const debts: PairDebt[] = [];
-  for (const [a, b] of pairs.values()) {
+  for (const { a, b, currency } of pairs.values()) {
+    const between = (x: { debtorId: string; creditorId: string; currency: string }) =>
+      x.currency === currency && ((x.debtorId === a && x.creditorId === b) || (x.debtorId === b && x.creditorId === a));
     const aOwesB = sub(
-      add(owed.get(key(a, b)) ?? ZERO, frac(repaid.get(key(b, a)) ?? 0)),
-      add(owed.get(key(b, a)) ?? ZERO, frac(repaid.get(key(a, b)) ?? 0)),
+      add(owed.get(key(a, b, currency)) ?? ZERO, frac(repaid.get(key(b, a, currency)) ?? 0)),
+      add(owed.get(key(b, a, currency)) ?? ZERO, frac(repaid.get(key(a, b, currency)) ?? 0)),
     );
     const net = roundFrac(aOwesB);
-    const unpriced = [...unpricedMap.values()].filter(
-      (u) => (u.debtorId === a && u.creditorId === b) || (u.debtorId === b && u.creditorId === a),
-    );
+    const unpriced = [...unpricedMap.values()].filter(between);
     if (net === 0 && unpriced.length === 0) continue;
     // With nothing priced outstanding, point the pair the way the unpriced passes go.
     const aIsDebtor = net > 0 || (net === 0 && unpriced[0].debtorId === a);
@@ -472,18 +568,26 @@ export function computeLedger(
     debts.push({
       debtorId,
       creditorId,
+      currency,
       amountCents: Math.abs(net),
-      lines: [...lineMap.values()].filter(
-        (l) => (l.debtorId === a && l.creditorId === b) || (l.debtorId === b && l.creditorId === a),
-      ),
-      repaidByDebtorCents: repaid.get(key(debtorId, creditorId)) ?? 0,
-      repaidByCreditorCents: repaid.get(key(creditorId, debtorId)) ?? 0,
+      lines: [...lineMap.values()].filter(between),
+      repaidByDebtorCents: repaid.get(key(debtorId, creditorId, currency)) ?? 0,
+      repaidByCreditorCents: repaid.get(key(creditorId, debtorId, currency)) ?? 0,
       unpriced,
     });
   }
-  debts.sort((x, y) => y.amountCents - x.amountCents || cmp(x.debtorId, y.debtorId) || cmp(x.creditorId, y.creditorId));
+  // Amounts in different currencies cannot be compared, so order by currency
+  // first (the main one leading) and by size only within a currency.
+  const rank = (currency: string) => (currency === mainCurrency ? '' : currency);
+  debts.sort(
+    (x, y) =>
+      cmp(rank(x.currency), rank(y.currency)) ||
+      y.amountCents - x.amountCents ||
+      cmp(x.debtorId, y.debtorId) ||
+      cmp(x.creditorId, y.creditorId),
+  );
 
-  return { today, batches, balances, expiring, useResults, shortfalls, debts };
+  return { today, mainCurrency, batches, balances, expiring, useResults, shortfalls, debts };
 }
 
 // ------------------------------------------------------------------ queries
@@ -501,16 +605,29 @@ export function balanceFor(ledger: Ledger, ownerId: string, gymId: string): Bala
   );
 }
 
-export function memberSummary(ledger: Ledger, memberId: string): MemberSummary {
-  const summary: MemberSummary = {
-    owedToMeCents: 0,
-    owedToMeFrom: [],
-    iOweCents: 0,
-    iOweTo: [],
-    unpricedOwedToMe: 0,
-    unpricedIOwe: 0,
-  };
+/**
+ * What a member is owed and owes, one entry per currency they have anything
+ * outstanding in (the main currency first, then by code). Someone with
+ * nothing outstanding gets a single all-zero entry in the main currency, so
+ * there is always at least one.
+ */
+export function memberSummary(ledger: Ledger, memberId: string): MemberSummary[] {
+  const byCurrency = new Map<string, MemberSummary>();
   for (const debt of ledger.debts) {
+    if (debt.debtorId !== memberId && debt.creditorId !== memberId) continue;
+    let summary = byCurrency.get(debt.currency);
+    if (!summary) {
+      summary = {
+        currency: debt.currency,
+        owedToMeCents: 0,
+        owedToMeFrom: [],
+        iOweCents: 0,
+        iOweTo: [],
+        unpricedOwedToMe: 0,
+        unpricedIOwe: 0,
+      };
+      byCurrency.set(debt.currency, summary);
+    }
     if (debt.amountCents > 0 && debt.creditorId === memberId) {
       summary.owedToMeCents += debt.amountCents;
       summary.owedToMeFrom.push(debt.debtorId);
@@ -524,7 +641,21 @@ export function memberSummary(ledger: Ledger, memberId: string): MemberSummary {
       if (u.debtorId === memberId) summary.unpricedIOwe += u.passCount;
     }
   }
-  return summary;
+  if (byCurrency.size === 0) {
+    return [
+      {
+        currency: ledger.mainCurrency,
+        owedToMeCents: 0,
+        owedToMeFrom: [],
+        iOweCents: 0,
+        iOweTo: [],
+        unpricedOwedToMe: 0,
+        unpricedIOwe: 0,
+      },
+    ];
+  }
+  // ledger.debts is already in currency order, and a Map keeps insertion order.
+  return [...byCurrency.values()];
 }
 
 /**
@@ -575,6 +706,8 @@ export function previewUse(rows: LedgerRows, candidate: UseCandidate, today: ISO
     ownShortfall: result.shortfall,
     otherShortfall,
     ok: result.shortfall === 0 && otherShortfall === 0,
+    // Every batch drawn is at the candidate's gym, so the cost is in one currency.
+    currency: gymCurrencyLookup(rows)(candidate.gym_id),
     costCents: roundFrac(cost),
     unpricedPasses,
   };

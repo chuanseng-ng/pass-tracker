@@ -71,6 +71,28 @@ select pg_temp.check_true(
   'currency defaults to SGD');
 select pg_temp.expect_error($$select public.create_group('  ', array['Ana'])$$, 'blank group name is rejected');
 
+-- 2b. Choosing the main currency. (The create_group calls above use the old
+-- argument list with no currency, which must keep working for phones still
+-- running the previous version of the app.)
+insert into t select 'tok_c', public.create_group('Test group C', array['Eli', 'Fay'], 'myr') ->> 'share_token';
+select pg_temp.check_true(
+  public.get_group_data((select v from t where k = 'tok_c')) -> 'group' ->> 'currency' = 'MYR',
+  'a group can be created with a main currency, stored in upper case');
+select pg_temp.check_true(
+  public.create_group('Test group D', array['Gus'], null) ->> 'currency' = 'SGD'
+  and public.create_group('Test group E', array['Hal'], '  ') ->> 'currency' = 'SGD',
+  'a missing or blank main currency means SGD');
+select pg_temp.check_true(
+  public.create_group(p_name => 'Test group F', p_member_names => array['Ivy']) ->> 'currency' = 'SGD',
+  'create_group still works by name without a currency, as the previous app calls it');
+select pg_temp.expect_error(
+  $$select public.create_group('Test group G', array['Jon'], 'dollars')$$, 'a main currency that is not a three-letter code is rejected');
+select pg_temp.expect_error(
+  $$select public.create_group('Test group G', array['Jon'], 'S$1')$$, 'a main currency with symbols or digits is rejected');
+select pg_temp.check_true(
+  (select count(*) = 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'create_group'),
+  'only one create_group exists (the old signature was dropped)');
+
 -- 3. A wrong token gets nothing.
 select pg_temp.expect_error($$select public.get_group_data('not-a-real-token')$$, 'unknown token cannot read');
 select pg_temp.expect_error($$select public.get_group_data(null)$$, 'null token cannot read');
@@ -309,7 +331,202 @@ select pg_temp.expect_error(
   format($$select public.delete_use(%L, %L)$$, (select v from t where k = 'tok_a'), (select v from t where k = 'use')),
   'deleting a missing row reports it');
 
+-- 7c. Currencies: a main currency per group (MYR in group C), a currency per
+-- gym, a currency per repayment, and the guards that stop amounts being
+-- relabelled. Amounts are whole minor units of the row's currency.
+insert into t
+select 'eli', m ->> 'id' from json_array_elements(public.get_group_data((select v from t where k = 'tok_c')) -> 'members') m
+where m ->> 'name' = 'Eli';
+insert into t
+select 'fay', m ->> 'id' from json_array_elements(public.get_group_data((select v from t where k = 'tok_c')) -> 'members') m
+where m ->> 'name' = 'Fay';
+
+-- 7c/a. A gym's currency.
+insert into t select 'gym_home', public.save_gym((select v from t where k = 'tok_c'), null, 'Home Wall', 90) ->> 'id';
+insert into t select 'gym_old5', public.save_gym((select v from t where k = 'tok_c'), null, 'Side Wall', null, 'teal') ->> 'id';
+select pg_temp.check_true(
+  (select count(*) = 2 and bool_and(y ->> 'currency' is null and (y::jsonb ? 'currency'))
+   from json_array_elements(public.get_group_data((select v from t where k = 'tok_c')) -> 'gyms') y),
+  'both older save_gym argument lists still work, and such a gym uses the group currency: get_group_data returns currency as null');
+insert into t select 'gym_jp',
+  public.save_gym((select v from t where k = 'tok_c'), null, 'Tokyo Wall', null, null, ' jpy ') ->> 'id';
+select pg_temp.check_true(
+  (select count(*) = 1 from json_array_elements(public.get_group_data((select v from t where k = 'tok_c')) -> 'gyms') y
+   where y ->> 'id' = (select v from t where k = 'gym_jp') and y ->> 'currency' = 'JPY'),
+  'a new gym can be given its own currency, stored trimmed and in upper case, and get_group_data returns it');
+select pg_temp.expect_error(
+  format($$select public.save_gym(%L, %L, 'Tokyo Wall', null, null, 'yen!')$$,
+    (select v from t where k = 'tok_c'), (select v from t where k = 'gym_jp')),
+  'a gym currency that is not a three-letter code is rejected');
+select pg_temp.expect_error(
+  format($$select public.save_gym(%L, %L, 'Tokyo Wall', null, null, 'THB')$$,
+    (select v from t where k = 'tok_a'), (select v from t where k = 'gym_jp')),
+  'cannot change the currency of another group''s gym');
+select pg_temp.check_true(
+  (select r ->> 'currency' = 'JPY' and r ->> 'name' = 'Tokyo Wall 2'
+   from public.save_gym((select v from t where k = 'tok_c'), (select v from t where k = 'gym_jp')::uuid, 'Tokyo Wall 2', null) r),
+  'saving a gym with the oldest argument list keeps its currency (an old phone cannot reset it)');
+select pg_temp.check_true(
+  (select r ->> 'currency' = 'JPY' and r ->> 'color' = 'red'
+   from public.save_gym((select v from t where k = 'tok_c'), (select v from t where k = 'gym_jp')::uuid, 'Tokyo Wall', null, 'red') r),
+  'saving a gym with the previous argument list (colour, no currency) keeps its currency too');
+select pg_temp.check_true(
+  public.save_gym((select v from t where k = 'tok_c'), (select v from t where k = 'gym_old5')::uuid, 'Side Wall', null, 'teal', 'THB')
+    ->> 'currency' = 'THB'
+  and public.save_gym((select v from t where k = 'tok_c'), (select v from t where k = 'gym_old5')::uuid, 'Side Wall', null, 'teal', '')
+    ->> 'currency' is null,
+  'a gym with no priced purchase can change currency, and a blank currency puts it back on the group currency');
+
+-- 7c/b. Guard (a): a gym with a priced purchase keeps its currency.
+insert into t select 'buy_jp', public.save_purchase(
+  (select v from t where k = 'tok_c'), null, (select v from t where k = 'gym_jp')::uuid, null,
+  (select v from t where k = 'eli')::uuid, date '2030-03-01', 5, null, null) ->> 'id';
+select pg_temp.check_true(
+  public.save_gym((select v from t where k = 'tok_c'), (select v from t where k = 'gym_jp')::uuid, 'Tokyo Wall', null, null, 'KRW')
+    ->> 'currency' = 'KRW'
+  and public.save_gym((select v from t where k = 'tok_c'), (select v from t where k = 'gym_jp')::uuid, 'Tokyo Wall', null, null, 'JPY')
+    ->> 'currency' = 'JPY',
+  'a purchase with no price does not lock the gym currency');
+select pg_temp.check_true(
+  public.save_purchase(
+    (select v from t where k = 'tok_c'), (select v from t where k = 'buy_jp')::uuid, (select v from t where k = 'gym_jp')::uuid, null,
+    (select v from t where k = 'eli')::uuid, date '2030-03-01', 5, 15000, null) ->> 'total_price_cents' = '15000',
+  'a price in a zero-decimal currency is stored as whole units (15000 = 15,000 yen)');
+select pg_temp.expect_error(
+  format($$select public.save_gym(%L, %L, 'Tokyo Wall', null, null, 'KRW')$$,
+    (select v from t where k = 'tok_c'), (select v from t where k = 'gym_jp')),
+  'guard (a): a gym with a priced purchase cannot change to another currency');
+select pg_temp.expect_error(
+  format($$select public.save_gym(%L, %L, 'Tokyo Wall', null, null, '')$$,
+    (select v from t where k = 'tok_c'), (select v from t where k = 'gym_jp')),
+  'guard (a): a gym with a priced purchase cannot be put back on the group currency');
+select pg_temp.check_true(
+  (select count(*) = 1 from json_array_elements(public.get_group_data((select v from t where k = 'tok_c')) -> 'gyms') y
+   where y ->> 'id' = (select v from t where k = 'gym_jp') and y ->> 'currency' = 'JPY' and y ->> 'name' = 'Tokyo Wall'),
+  'a refused currency change leaves the gym as it was');
+select pg_temp.check_true(
+  (select r ->> 'currency' = 'JPY' and r ->> 'name' = 'Tokyo Dome Wall' and r ->> 'default_validity_days' = '60'
+   from public.save_gym((select v from t where k = 'tok_c'), (select v from t where k = 'gym_jp')::uuid, 'Tokyo Dome Wall', 60, null, 'jpy') r),
+  'a locked gym can still be renamed and edited when the same currency is sent');
+select pg_temp.check_true(
+  public.save_gym((select v from t where k = 'tok_c'), (select v from t where k = 'gym_jp')::uuid, 'Tokyo Wall', null) ->> 'currency' = 'JPY',
+  'a locked gym can still be saved with the oldest argument list');
+
+-- 7c/c. A repayment's currency.
+insert into t select 'pay_old', public.save_repayment(
+  (select v from t where k = 'tok_c'), null, (select v from t where k = 'fay')::uuid, (select v from t where k = 'eli')::uuid,
+  2500, date '2030-03-05') ->> 'id';
+select pg_temp.check_true(
+  (select count(*) = 1 and bool_and(r ->> 'currency' is null and (r::jsonb ? 'currency'))
+   from json_array_elements(public.get_group_data((select v from t where k = 'tok_c')) -> 'repayments') r),
+  'the old save_repayment argument list still works and records the group currency: currency comes back as null');
+insert into t select 'pay_jp', public.save_repayment(
+  (select v from t where k = 'tok_c'), null, (select v from t where k = 'fay')::uuid, (select v from t where k = 'eli')::uuid,
+  3000, date '2030-03-06', 'jpy') ->> 'id';
+select pg_temp.check_true(
+  (select count(*) = 1 from json_array_elements(public.get_group_data((select v from t where k = 'tok_c')) -> 'repayments') r
+   where r ->> 'id' = (select v from t where k = 'pay_jp') and r ->> 'currency' = 'JPY' and r ->> 'amount_cents' = '3000'),
+  'a repayment can be recorded in another currency, and get_group_data returns it');
+select pg_temp.check_true(
+  public.save_repayment(
+    (select v from t where k = 'tok_c'), null, (select v from t where k = 'fay')::uuid, (select v from t where k = 'eli')::uuid,
+    100, date '2030-03-07', 'MYR') ->> 'currency' is null
+  and public.save_repayment(
+    (select v from t where k = 'tok_c'), null, (select v from t where k = 'fay')::uuid, (select v from t where k = 'eli')::uuid,
+    100, date '2030-03-07', '') ->> 'currency' is null,
+  'a repayment in the group''s main currency is stored with no currency, whether sent by code or blank');
+select pg_temp.expect_error(
+  format($$select public.save_repayment(%L, null, %L, %L, 100, date '2030-03-07', 'ringgit')$$,
+    (select v from t where k = 'tok_c'), (select v from t where k = 'fay'), (select v from t where k = 'eli')),
+  'a repayment currency that is not a three-letter code is rejected');
+select pg_temp.check_true(
+  (select r ->> 'currency' = 'JPY' and r ->> 'amount_cents' = '3500'
+   from public.save_repayment(
+     (select v from t where k = 'tok_c'), (select v from t where k = 'pay_jp')::uuid, (select v from t where k = 'fay')::uuid,
+     (select v from t where k = 'eli')::uuid, 3500, date '2030-03-06') r),
+  'editing a repayment with the old argument list keeps its currency');
+select pg_temp.check_true(
+  public.save_repayment(
+    (select v from t where k = 'tok_c'), (select v from t where k = 'pay_jp')::uuid, (select v from t where k = 'fay')::uuid,
+    (select v from t where k = 'eli')::uuid, 3500, date '2030-03-06', 'KRW') ->> 'currency' = 'KRW'
+  and public.save_repayment(
+    (select v from t where k = 'tok_c'), (select v from t where k = 'pay_jp')::uuid, (select v from t where k = 'fay')::uuid,
+    (select v from t where k = 'eli')::uuid, 3500, date '2030-03-06', 'JPY') ->> 'currency' = 'JPY',
+  'a repayment''s currency can be changed by editing it');
+select pg_temp.expect_error(
+  format($$select public.save_repayment(%L, %L, %L, %L, 1, date '2030-03-06', 'SGD')$$,
+    (select v from t where k = 'tok_a'), (select v from t where k = 'pay_jp'), (select v from t where k = 'ana'),
+    (select v from t where k = 'dee')),
+  'cannot edit another group''s repayment through the new argument list');
+
+-- 7c/d. Guard (b): the main currency is fixed once anything is recorded in it.
+select pg_temp.expect_error($$select public.set_group_currency('not-a-real-token', 'SGD')$$, 'unknown token cannot change a currency');
+select pg_temp.expect_error(
+  format($$select public.set_group_currency(%L, 'sg')$$, (select v from t where k = 'tok_c')),
+  'a main currency that is not a three-letter code is rejected');
+select pg_temp.expect_error(
+  format($$select public.set_group_currency(%L, null)$$, (select v from t where k = 'tok_c')),
+  'a missing main currency is rejected');
+select pg_temp.expect_error(
+  format($$select public.set_group_currency(%L, 'SGD')$$, (select v from t where k = 'tok_c')),
+  'guard (b): the main currency cannot change while a repayment is recorded in it');
+select pg_temp.check_true(
+  public.set_group_currency((select v from t where k = 'tok_c'), 'myr') ->> 'currency' = 'MYR',
+  'setting the main currency to what it already is always succeeds');
+-- Remove every repayment in the main currency; the yen one stays.
+select public.delete_repayment((select v from t where k = 'tok_c'), (r ->> 'id')::uuid)
+from json_array_elements(public.get_group_data((select v from t where k = 'tok_c')) -> 'repayments') r
+where r ->> 'currency' is null;
+insert into t select 'buy_home', public.save_purchase(
+  (select v from t where k = 'tok_c'), null, (select v from t where k = 'gym_home')::uuid, null,
+  (select v from t where k = 'eli')::uuid, date '2030-03-02', 10, 20000, null) ->> 'id';
+select pg_temp.expect_error(
+  format($$select public.set_group_currency(%L, 'SGD')$$, (select v from t where k = 'tok_c')),
+  'guard (b): the main currency cannot change while a gym on the group currency has a priced purchase');
+select pg_temp.check_true(
+  public.get_group_data((select v from t where k = 'tok_c')) -> 'group' ->> 'currency' = 'MYR',
+  'a refused change leaves the main currency as it was');
+-- Take the price off again: only the yen gym has a priced purchase now.
+select public.save_purchase(
+  (select v from t where k = 'tok_c'), (select v from t where k = 'buy_home')::uuid, (select v from t where k = 'gym_home')::uuid, null,
+  (select v from t where k = 'eli')::uuid, date '2030-03-02', 10, null, null);
+select pg_temp.check_true(
+  public.set_group_currency((select v from t where k = 'tok_c'), 'SGD') ->> 'currency' = 'SGD',
+  'the main currency can change when only unpriced purchases, and priced ones at a gym with its own currency, exist');
+select pg_temp.check_true(
+  public.get_group_data((select v from t where k = 'tok_c')) -> 'group' ->> 'currency' = 'SGD',
+  'get_group_data returns the new main currency');
+select pg_temp.check_true(
+  (select count(*) = 1 and bool_and(r ->> 'currency' = 'JPY')
+   from json_array_elements(public.get_group_data((select v from t where k = 'tok_c')) -> 'repayments') r),
+  'changing the main currency leaves a repayment in another currency alone');
+select pg_temp.check_true(
+  public.set_group_currency((select v from t where k = 'tok_c'), 'JPY') ->> 'currency' = 'JPY',
+  'the main currency can change to one a gym and a repayment already use');
+select pg_temp.check_true(
+  (select count(*) = 1 and bool_and(r ->> 'currency' is null)
+   from json_array_elements(public.get_group_data((select v from t where k = 'tok_c')) -> 'repayments') r),
+  'a repayment already in the new main currency becomes a main-currency repayment (stored with no currency)');
+select pg_temp.expect_error(
+  format($$select public.set_group_currency(%L, 'SGD')$$, (select v from t where k = 'tok_c')),
+  'and from then on it locks the main currency like any other');
+select pg_temp.check_true(
+  public.get_group_data((select v from t where k = 'tok_a')) -> 'group' ->> 'currency' = 'SGD'
+  and public.get_group_data((select v from t where k = 'tok_b')) -> 'group' ->> 'currency' = 'SGD',
+  'other groups'' currencies are untouched');
+select pg_temp.expect_error(
+  $$select app_private.currency_code('SGD')$$, 'anon cannot call the private currency helper');
+select pg_temp.check_true(
+  (select count(*) = 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'save_gym')
+  and (select count(*) = 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'save_repayment'),
+  'only one save_gym and one save_repayment exist (the old signatures were dropped)');
+
 reset role;
+
+-- The currency columns only accept three uppercase letters, whatever writes them.
+select pg_temp.expect_error($$update public.groups set currency = 'sgd'$$, 'groups.currency must be three uppercase letters');
+select pg_temp.expect_error($$update public.gyms set currency = 'RM'$$, 'gyms.currency must be three uppercase letters');
+select pg_temp.expect_error($$update public.repayments set currency = 'YEN1'$$, 'repayments.currency must be three uppercase letters');
 
 -- 8. Structure: RLS on with no policies, definer functions with a fixed search_path.
 select pg_temp.check_true(
@@ -321,11 +538,13 @@ select pg_temp.check_true(
 select pg_temp.check_true(
   (select count(*) = 0 from pg_policies where schemaname = 'public'), 'no policies exist');
 select pg_temp.check_true(
-  (select count(*) = 14 and bool_and(p.prosecdef) and bool_and(p.proconfig @> array['search_path=""'])
+  (select count(*) = 15 and bool_and(p.prosecdef) and bool_and(p.proconfig @> array['search_path=""'])
+     and bool_and(has_function_privilege('anon', p.oid, 'execute'))
+     and not bool_or(has_function_privilege('public', p.oid, 'execute'))
    from pg_proc p
    where p.pronamespace = 'public'::regnamespace
-     and (p.proname in ('create_group', 'get_group_data') or p.proname ~ '^(save|delete)_')),
-  'all 14 API functions are SECURITY DEFINER with an empty search_path');
+     and (p.proname in ('create_group', 'get_group_data', 'set_group_currency') or p.proname ~ '^(save|delete)_')),
+  'all 15 API functions are SECURITY DEFINER with an empty search_path, executable by anon and not by PUBLIC');
 
 -- 9. The keep-alive function: callable by the anonymous role, reveals nothing.
 select pg_temp.check_true(

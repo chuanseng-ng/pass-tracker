@@ -5,6 +5,14 @@ import { gymColorVars, type GymColor } from '../lib/gymColors';
 /** Turns backend error text into something a person can act on. */
 export function friendlyError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
+  // The two currency guards: a currency can't change once amounts are recorded in it.
+  if (/gym currency is locked/i.test(message)) {
+    return 'This gym already has purchases with a price, so its currency can’t be changed: that would change what people owe. For another currency, add a new gym, or remove the prices from this gym’s purchases first.';
+  }
+  if (/group currency is locked/i.test(message)) {
+    return 'This group already has prices or repayments in its main currency, so it can’t be changed: that would change what people owe. For a gym that charges another currency, set the currency on that gym instead.';
+  }
+  if (/three-letter code|_currency_code/i.test(message)) return 'Choose a currency from the list.';
   if (/foreign key|has entries/i.test(message)) return 'This is still used by entries in History, so it can’t be removed.';
   if (/duplicate key|already a/i.test(message)) return 'That name is already in use.';
   if (/failed to fetch|networkerror/i.test(message)) return 'Could not reach the server. Check your connection and try again.';
@@ -172,6 +180,35 @@ export function TextField({ label, value, onChange, type = 'text', inputMode, er
           {error}
         </div>
       )}
+    </div>
+  );
+}
+
+interface SelectFieldProps {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string }[];
+  disabled?: boolean;
+  /** Hide the label visually (it stays the control's accessible name). */
+  hideLabel?: boolean;
+}
+
+/** A labelled drop-down, for a choice with too many options for chips (currencies). */
+export function SelectField({ label, value, onChange, options, disabled, hideLabel }: SelectFieldProps) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label className={hideLabel ? 'visually-hidden' : 'label'} htmlFor={id}>
+        {label}
+      </label>
+      <select id={id} className="input select" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }
