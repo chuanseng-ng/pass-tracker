@@ -476,6 +476,11 @@ a.btn-dashed:hover {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
+/* A last tile left alone on its row (e.g. "Outside the group" after four
+   members) takes the whole row instead of wrapping in a narrow column. */
+.choice-grid4 > .chip:last-child:nth-child(4n + 1) {
+  grid-column: 1 / -1;
+}
 
 .chip {
   min-height: 44px;
