@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { GymChoice } from '../components/GymChoice';
+import { PunchHoles, gymStyle } from '../components/PunchCard';
 import { Choice, HeaderLink, Note, Screen, TextField, friendlyError } from '../components/ui';
 import { balanceFor, computeLedger, previewUse, type Ledger, type UsePreview } from '../core/ledger';
 import { MAX_NOTE_LENGTH } from '../data/api';
@@ -61,7 +62,7 @@ export function describeUse(
 }
 
 export function UseForm() {
-  const { token, data, ledger, today, viewer, mutate, activeMembers, outletsOf, memberName, gymName } = useGroup();
+  const { token, data, ledger, today, viewer, mutate, activeMembers, outletsOf, memberName, gymName, gymColor } = useGroup();
   const { id } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -247,15 +248,42 @@ export function UseForm() {
         )}
 
         <div className="field">
-          <Choice
-            label="Whose pass"
-            layout="grid3"
-            tall
-            options={owners.map((m) => ({ value: m.id, label: `${m.name} · ${remaining(m.id, gymId)} left` }))}
-            value={ownerId}
-            onChange={(o) => setForm({ ...form, ownerId: o })}
-            empty={gymId ? `Nobody has ${gymName(gymId)} passes right now.` : undefined}
-          />
+          <div className="label" id="owner-label">
+            Whose pass
+          </div>
+          {owners.length === 0 && gymId ? (
+            <p className="hint">Nobody has {gymName(gymId)} passes right now.</p>
+          ) : (
+            <div className="owner-choice gymc" style={gymStyle(gymColor(gymId))} role="radiogroup" aria-labelledby="owner-label">
+              {owners.map((m) => {
+                const balance = balanceFor(baseLedger, m.id, gymId);
+                const label = `${m.name} · ${balance.remaining} left`;
+                // The chosen owner is drawn as their ticket, with the passes about to be used ringed.
+                return m.id === ownerId ? (
+                  <button key={m.id} type="button" role="radio" aria-checked="true" aria-label={label} className="owner-ticket">
+                    <span className="owner-ticket-head">
+                      <span className="owner-ticket-name">{m.name}</span>
+                      <span className="sub">{balance.remaining} left</span>
+                    </span>
+                    <span className="ticket-holes">
+                      <PunchHoles total={balance.purchasedTotal} left={balance.remaining} lost={balance.lost} next={count} />
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="radio"
+                    aria-checked="false"
+                    className="chip chip-tile"
+                    onClick={() => setForm({ ...form, ownerId: m.id })}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           {gymId && !editing && (
             <>
               <Link className="btn btn-dashed" to={purchaseLink}>

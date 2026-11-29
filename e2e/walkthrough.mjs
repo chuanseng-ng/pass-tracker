@@ -50,11 +50,16 @@ const expectText = async (text) => {
 const radio = (name) => page.getByRole('radio', { name, exact: true });
 const tab = (name) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true });
 
-async function addGym(name, days, outlets) {
+async function addGym(name, days, outlets, colour) {
   await tab('Settings').click();
   await page.getByRole('link', { name: 'Add a gym' }).click();
   await page.getByLabel('Gym name').fill(name);
   if (days) await page.getByLabel('Default validity (days)').fill(String(days));
+  const colours = page.getByRole('radiogroup', { name: 'Colour' });
+  if ((await colours.getByRole('radio', { name: 'Automatic' }).getAttribute('aria-checked')) !== 'true') {
+    throw new Error('A new gym did not start on the automatic colour');
+  }
+  if (colour) await colours.getByRole('radio', { name: colour, exact: true }).click();
   for (const outlet of outlets) {
     await page.getByLabel('New outlet name').fill(outlet);
     await page.getByRole('button', { name: 'Add', exact: true }).click();
@@ -87,9 +92,15 @@ try {
   // --- gyms ----------------------------------------------------------------
   await addGym('Boulder Hall', 365, ['East', 'West', 'Harbour']);
   await addGym('Cliff Lab', 90, ['Central', 'Quay']);
-  await addGym('Granite Co', null, ['Depot']);
+  await addGym('Granite Co', null, ['Depot'], 'Purple');
   await addGym('Chalk Room', null, []);
   await addGym('Summit Yard', null, []);
+  // The colour picked for Granite Co was saved; the others stay on automatic.
+  await page.getByRole('link', { name: /Granite Co/ }).click();
+  await page.getByRole('heading', { name: 'Edit gym' }).waitFor();
+  if ((await radio('Purple').getAttribute('aria-checked')) !== 'true') throw new Error('The gym colour was not saved');
+  await page.getByRole('link', { name: 'Cancel' }).click();
+  await page.getByRole('heading', { name: 'Settings' }).waitFor();
   done('Added five gyms with outlets and default validity');
 
   // --- purchases -------------------------------------------------------------

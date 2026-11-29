@@ -19,7 +19,7 @@ function themeColor(): string | null | undefined {
 
 beforeEach(() => {
   delete document.documentElement.dataset.theme;
-  document.head.innerHTML = '<meta name="theme-color" content="#F4F5F2">';
+  document.head.innerHTML = '<meta name="theme-color" content="#eceeed">';
 });
 
 describe('readThemeChoice', () => {

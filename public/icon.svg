@@ -1,7 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#1D4ED8"/>
-  <g fill="none" stroke="#FFFFFF" stroke-width="28" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M136 196h240v40a20 20 0 0 0 0 40v40H136v-40a20 20 0 0 0 0-40z"/>
-    <path d="M216 236l28 28 52-52" />
+  <!-- The climbing-hold mark on a dark tile. The mark stays inside the central
+       60%, well within the safe area launchers keep when they mask the icon. -->
+  <rect width="512" height="512" rx="96" fill="#14171A"/>
+  <g transform="translate(52 49) scale(17)">
+    <path d="M4 10c1-5 7-7 12-5s6 7 3 11-9 6-13 3-3-5-2-9z" fill="#F08A24"/>
+    <circle cx="12" cy="12" r="2.2" fill="#14171A"/>
   </g>
 </svg>

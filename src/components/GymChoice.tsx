@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Gym } from '../core/ledger';
+import { useGroup } from '../state/GroupContext';
 import { Choice } from './ui';
 
 const VISIBLE = 5;
@@ -19,6 +20,7 @@ export function GymChoice({
   onChange: (gymId: string) => void;
   first: (gymId: string) => boolean;
 }) {
+  const { gymColor } = useGroup();
   const [expanded, setExpanded] = useState(false);
   const ordered = [...gyms].sort((a, b) => Number(first(b.id)) - Number(first(a.id)));
   const collapsible = ordered.length > VISIBLE + 1;
@@ -28,7 +30,7 @@ export function GymChoice({
   return (
     <Choice
       label="Gym"
-      options={visible.map((g) => ({ value: g.id, label: g.name }))}
+      options={visible.map((g) => ({ value: g.id, label: g.name, color: gymColor(g.id) }))}
       value={value}
       onChange={onChange}
       empty="No gyms yet. Add one in Settings."

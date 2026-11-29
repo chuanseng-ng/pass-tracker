@@ -1,4 +1,5 @@
 import type { GroupData } from '../core/ledger';
+import { isGymColorKey } from '../lib/gymColors';
 import { MAX_NOTE_LENGTH, type DataApi } from './api';
 
 /**
@@ -142,13 +143,17 @@ export function createLocalAdapter(storage?: KeyValueStore): DataApi {
         requireUnique(data.gyms, name, input.id, 'gym');
         const days = input.default_validity_days;
         if (days !== null && (!Number.isInteger(days) || days <= 0)) throw new Error('Validity must be a whole number of days');
+        // Same rules as the database: blank or missing means automatic, anything else must be a palette key.
+        const color = input.color?.trim() || null;
+        if (color !== null && !isGymColorKey(color)) throw new Error('Unknown gym colour');
         if (input.id) {
           const row = find(data.gyms, input.id, 'Gym');
           row.name = name;
           row.default_validity_days = days;
+          row.color = color;
           return row;
         }
-        const row = { id: uuid(), group_id: data.group.id, name, default_validity_days: days };
+        const row = { id: uuid(), group_id: data.group.id, name, default_validity_days: days, color };
         data.gyms.push(row);
         return row;
       });

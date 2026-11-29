@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { gymStyle } from '../components/PunchCard';
 import { Choice, Note, Screen, TextField, friendlyError } from '../components/ui';
 import type { Member } from '../core/ledger';
 import { buildCsv } from '../lib/csv';
@@ -54,7 +55,7 @@ function MemberEditor({ member, onClose }: { member: Member | null; onClose: () 
 }
 
 export function Settings() {
-  const { token, data, viewer, outletsOf } = useGroup();
+  const { token, data, viewer, outletsOf, gymColor } = useGroup();
   const [editingMember, setEditingMember] = useState<string | 'new' | null>(null);
   const [theme, setTheme] = useState<ThemeChoice>(() => readThemeChoice());
 
@@ -127,9 +128,12 @@ export function Settings() {
       <div className="card card-list">
         {gyms.map((g) => (
           <Link className="row" key={g.id} to={`${base}/settings/gym/${g.id}`} style={{ minHeight: 60 }}>
-            <span className="row-text">
-              <span className="row-title">{g.name}</span>
-              <span className="sub">{outletsOf(g.id).map((o) => o.name).join(', ') || 'No outlets'}</span>
+            <span className="row-lead gymc" style={gymStyle(gymColor(g.id))}>
+              <span className="dot" aria-hidden="true" />
+              <span className="row-text">
+                <span className="row-title">{g.name}</span>
+                <span className="sub">{outletsOf(g.id).map((o) => o.name).join(', ') || 'No outlets'}</span>
+              </span>
             </span>
             <span className="sub" style={{ whiteSpace: 'nowrap' }}>
               {g.default_validity_days ? `Valid ${g.default_validity_days} days` : 'No default validity'}

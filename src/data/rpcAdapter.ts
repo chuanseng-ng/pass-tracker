@@ -25,6 +25,7 @@ export function createRpcAdapter(rpc: RpcCaller): DataApi {
         p_id: g.id ?? null,
         p_name: g.name,
         p_default_validity_days: g.default_validity_days,
+        p_color: g.color ?? null,
       }),
     deleteGym: remove('delete_gym'),
 

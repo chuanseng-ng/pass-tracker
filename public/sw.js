@@ -3,7 +3,8 @@
  * when offline. It never caches data requests (anything to another origin,
  * such as the Supabase API, is left alone), so balances are always live.
  */
-const CACHE = 'pass-tracker-shell-v1';
+// Change the name whenever the shell or the icon changes, so installed phones drop the old copy.
+const CACHE = 'pass-tracker-shell-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

@@ -41,6 +41,8 @@ export interface GymInput {
   id?: string;
   name: string;
   default_validity_days: number | null;
+  /** A palette key from src/lib/gymColors.ts; null or left out = automatic. */
+  color?: string | null;
 }
 
 export interface OutletInput {

@@ -1,5 +1,6 @@
-import { useId, type ReactNode } from 'react';
+import { useId, type CSSProperties, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router-dom';
+import { gymColorVars, type GymColor } from '../lib/gymColors';
 
 /** Turns backend error text into something a person can act on. */
 export function friendlyError(error: unknown): string {
@@ -30,16 +31,21 @@ interface ScreenProps {
   /** Buttons pinned above the tab bar / at the bottom of a form. */
   footer?: ReactNode;
   base: string;
+  /** Show the app mark beside the title (Home). */
+  mark?: boolean;
   children: ReactNode;
 }
 
-export function Screen({ title, eyebrow, action, tab, footer, base, children }: ScreenProps) {
+export function Screen({ title, eyebrow, action, tab, footer, base, mark, children }: ScreenProps) {
   return (
     <div className="app">
       <header className="header">
-        <div>
-          {eyebrow && <div className="eyebrow">{eyebrow}</div>}
-          <h1>{title}</h1>
+        <div className="header-title">
+          {mark && <HoldMark />}
+          <div>
+            {eyebrow && <div className="eyebrow">{eyebrow}</div>}
+            <h1>{title}</h1>
+          </div>
         </div>
         {action}
       </header>
@@ -79,6 +85,8 @@ export function HeaderLink({ to, children }: { to: string; children: ReactNode }
 export interface Option {
   value: string;
   label: string;
+  /** For a gym: shows its colour as a dot, and fills the chip with it when chosen. */
+  color?: GymColor;
 }
 
 interface ChoiceProps {
@@ -112,9 +120,11 @@ export function Choice({ label, options, value, onChange, layout = 'pills', tall
               type="button"
               role="radio"
               aria-checked={o.value === value}
-              className={`chip${layout === 'pills' ? '' : ' chip-tile'}${tall ? ' chip-tall' : ''}`}
+              className={`chip${layout === 'pills' ? '' : ' chip-tile'}${tall ? ' chip-tall' : ''}${o.color ? ' chip-gym gymc' : ''}`}
+              style={o.color ? (gymColorVars(o.color) as CSSProperties) : undefined}
               onClick={() => onChange(o.value)}
             >
+              {o.color && <span className="dot" aria-hidden="true" />}
               {o.label}
             </button>
           ))}
@@ -174,11 +184,30 @@ export function Note({ tone = 'info', children }: { tone?: 'info' | 'warning'; c
   );
 }
 
-export function Meter({ value, total }: { value: number; total: number }) {
-  const percent = total > 0 ? Math.max(0, Math.min(100, Math.round((value / total) * 100))) : 0;
+/**
+ * The app mark: a climbing hold with its bolt hole. Decoration beside a
+ * title, so it is hidden from screen readers.
+ */
+export function HoldMark({ size = 34 }: { size?: number }) {
   return (
-    <div className="meter" aria-hidden="true">
-      <div className="meter-fill" style={{ width: `${percent}%` }} />
+    <svg className="hold-mark" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path className="hold-mark-body" d="M4 10c1-5 7-7 12-5s6 7 3 11-9 6-13 3-3-5-2-9z" />
+      <circle className="hold-mark-bolt" cx="12" cy="12" r="2.2" />
+    </svg>
+  );
+}
+
+/** A small stamped label for a status word. The text is upper-cased by the stylesheet. */
+export function Stamp({ outline, children }: { outline?: boolean; children: ReactNode }) {
+  return <span className={outline ? 'stamp stamp-outline' : 'stamp'}>{children}</span>;
+}
+
+/** A stamp followed by the sentences it labels (Home's "Expiring soon"). */
+export function StampedNote({ stamp, children }: { stamp: string; children: ReactNode }) {
+  return (
+    <div className="stamped">
+      <Stamp>{stamp}</Stamp>
+      <div className="stamped-text">{children}</div>
     </div>
   );
 }

@@ -63,6 +63,21 @@ because the list gives whoever holds the phone a way back into the group.
   lists the rest.
 - **Log a use** and **Add purchase** are the two things you will do most.
 
+### Reading the punch card
+
+Each gym's balance is drawn as a punch card, with one hole for every pass you
+have bought there:
+
+- **Empty holes** are passes that have been **used**.
+- **Solid holes**, in the gym's colour, are passes you still have **left**.
+- A hole with a **line through it** is a pass that **expired unused**.
+
+The numbers above the holes ("7 of 10 left") say the same thing. A card with
+more than 150 passes shows a bar instead of holes.
+
+Every gym has its own colour, used wherever that gym appears. The app picks
+the colours; to choose one yourself, see [Settings](#settings).
+
 ## Logging a use
 
 Tap **Log a use** whenever passes are used.
@@ -71,7 +86,8 @@ Tap **Log a use** whenever passes are used.
 
 1. **Gym** and **Outlet**: where you climbed.
 2. **Whose pass**: only people who have passes at that gym are shown, with how
-   many each has left.
+   many each has left. The person chosen is shown with their punch card; the
+   holes ringed in orange are the passes this use will take.
 3. **Who climbed**: the person who used the pass, or **Outside the group**
    (see below).
 4. **Passes**: how many (use − and +).
@@ -136,7 +152,8 @@ yet, and fill them in later from History.
 ## Group overview
 
 From Home, tap **Group overview** to see every gym: total passes left out of
-total bought, and how the remaining passes split between people.
+total bought, and how the remaining passes split between people. Each gym is
+one punch card with everyone's passes together.
 
 ![Group overview](images/7-group-overview.png)
 
@@ -183,8 +200,10 @@ unless someone adds them.
 ![History](images/4-history.png)
 
 History lists every use and purchase, newest first, grouped by month. Use the
-three filters at the top to narrow it by person, gym, or type. Purchases are
-tinted and say when the price or expiry is not set. A use with a comment shows
+three filters at the top to narrow it by person, gym, or type. The bar at the
+start of each entry is the gym's colour. Purchases are labelled **PURCHASE**,
+and carry a **PRICE NOT SET** or **EXPIRY NOT SET** label when one of those is
+missing. A use with a comment shows
 it in quotes underneath; choose **Uses with a comment** in the type filter to
 see only those, for example to find every pass that was sold.
 
@@ -207,6 +226,13 @@ purchase.
   validity** (how many days a new batch lasts, used to fill in the expiry date
   on new purchases). Tap **Add a gym** for a new one. A gym or outlet that
   already has entries can't be deleted.
+- **Gym colour**: each gym has a colour, shown as a dot beside its name here
+  and used for its punch card, its button on the forms and its entries in
+  History. It starts on **Automatic**: the app gives every gym a different
+  colour, and the form tells you which one that is. To change it, tap the gym,
+  tap one of the twelve colours under **Colour**, and save. Tap **Automatic**
+  to hand the choice back to the app. The colour is the same for everyone in
+  the group, and is only for telling gyms apart.
 - **Share link**: tap **Copy link** to send the group link to someone. See the
   warning at the top of this guide.
 - **Currency**: Singapore dollars. This can't be changed at the moment.

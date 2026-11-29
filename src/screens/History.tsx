@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Screen } from '../components/ui';
+import { gymStyle } from '../components/PunchCard';
+import { Screen, Stamp } from '../components/ui';
 import { formatDate, formatDayMonth, monthLabel, plural } from '../lib/dates';
 import { formatCents } from '../lib/money';
 import { useGroup } from '../state/GroupContext';
@@ -12,6 +13,9 @@ interface Entry {
   /** The comment on a use, if it has one. */
   note?: string;
   id: string;
+  gymId: string;
+  /** Stamped labels under a purchase that is missing its price or expiry. */
+  stamps?: string[];
   date: string;
   createdAt: string;
   title: string;
@@ -21,7 +25,7 @@ interface Entry {
 }
 
 export function History() {
-  const { token, data, ledger, memberName, gymName, outletName } = useGroup();
+  const { token, data, ledger, memberName, gymName, gymColor, outletName } = useGroup();
   const [person, setPerson] = useState('');
   const [gym, setGym] = useState('');
   const [kind, setKind] = useState<Kind>('all');
@@ -40,6 +44,7 @@ export function History() {
       entries.push({
         kind: 'use',
         id: u.id,
+        gymId: u.gym_id,
         date: u.used_on,
         createdAt: u.created_at,
         title: place(u.gym_id, u.outlet_id),
@@ -58,23 +63,27 @@ export function History() {
       if (person && p.owner_id !== person) continue;
       const noPrice = p.total_price_cents === null;
       const noExpiry = p.expires_on === null;
+      // What is missing is said by the stamps under the row. When only one of
+      // the two is missing, the same words are not repeated here.
       const state =
         noPrice && noExpiry
           ? 'price and expiry not set'
           : noPrice
-            ? `price not set · expires ${formatDate(p.expires_on!)}`
+            ? `expires ${formatDate(p.expires_on!)}`
             : noExpiry
-              ? `${formatCents(p.total_price_cents!, currency)} · expiry not set`
+              ? formatCents(p.total_price_cents!, currency)
               : `${formatCents(p.total_price_cents!, currency)} · expires ${formatDate(p.expires_on!)}`;
       entries.push({
         kind: 'purchase',
         id: p.id,
+        gymId: p.gym_id,
         date: p.purchased_on,
         createdAt: p.created_at,
         title: place(p.gym_id, p.outlet_id),
         detail: `${formatDayMonth(p.purchased_on)} · paid by ${memberName(p.owner_id)} · ${state}`,
         amount: `+${p.pass_count}`,
         flagged: noPrice || noExpiry,
+        stamps: [...(noPrice ? ['PRICE NOT SET'] : []), ...(noExpiry ? ['EXPIRY NOT SET'] : [])],
       });
     }
   }
@@ -136,17 +145,26 @@ export function History() {
             {month.entries.map((entry) => (
               <Link
                 key={`${entry.kind}-${entry.id}`}
-                className={entry.kind === 'purchase' ? 'row row-purchase' : 'row'}
+                className="row row-entry gymc"
+                style={gymStyle(gymColor(entry.gymId))}
                 to={`${base}/${entry.kind}/${entry.id}`}
               >
+                <span className="gym-bar" aria-hidden="true" />
                 <span className="row-text">
                   <span className="row-title">
-                    {entry.title} {entry.kind === 'purchase' && <span className="tag">PURCHASE</span>}
+                    {entry.title} {entry.kind === 'purchase' && <Stamp outline>PURCHASE</Stamp>}
                   </span>
                   <span className={`sub${entry.flagged && entry.kind === 'use' ? ' warn-text' : ''}`}>{entry.detail}</span>
                   {entry.note && <span className="sub entry-note">“{entry.note}”</span>}
+                  {entry.stamps && entry.stamps.length > 0 && (
+                    <span className="stamp-row">
+                      {entry.stamps.map((s) => (
+                        <Stamp key={s}>{s}</Stamp>
+                      ))}
+                    </span>
+                  )}
                 </span>
-                <span className="row-amount">{entry.amount}</span>
+                <span className="row-amount row-amount-big">{entry.amount}</span>
               </Link>
             ))}
           </div>

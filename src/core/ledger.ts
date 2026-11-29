@@ -34,6 +34,8 @@ export interface Gym {
   group_id: string;
   name: string;
   default_validity_days: number | null;
+  /** A palette key chosen in Settings (src/lib/gymColors.ts); null or missing = automatic. Presentation only. */
+  color?: string | null;
 }
 
 export interface Outlet {

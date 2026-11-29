@@ -1,4 +1,5 @@
-import { HeaderLink, Meter, Screen } from '../components/ui';
+import { Ticket } from '../components/PunchCard';
+import { HeaderLink, Screen } from '../components/ui';
 import { useGroup } from '../state/GroupContext';
 
 function listNames(names: string[]): string {
@@ -7,7 +8,7 @@ function listNames(names: string[]): string {
 }
 
 export function Overview() {
-  const { token, data, ledger } = useGroup();
+  const { token, data, ledger, gymColor } = useGroup();
   const base = `/g/${token}`;
 
   const gyms = data.gyms.map((gym) => {
@@ -16,6 +17,7 @@ export function Overview() {
       gym,
       remaining: balances.reduce((n, b) => n + b.remaining, 0),
       purchased: balances.reduce((n, b) => n + b.purchasedTotal, 0),
+      lost: balances.reduce((n, b) => n + b.lost, 0),
       split: data.members
         .map((m) => ({ name: m.name, remaining: balances.find((b) => b.ownerId === m.id)?.remaining ?? 0 }))
         .filter((s) => s.remaining > 0),
@@ -32,17 +34,16 @@ export function Overview() {
       base={base}
       action={<HeaderLink to={base}>My passes</HeaderLink>}
     >
-      {withPasses.map(({ gym, remaining, purchased, split }) => (
-        <div className="card card-pad" key={gym.id}>
-          <div className="balance-top">
-            <div className="balance-name">{gym.name}</div>
-            <div className="balance-count">
-              <strong>{remaining}</strong> <span className="muted">of {purchased} left</span>
-            </div>
-          </div>
-          <Meter value={remaining} total={purchased} />
-          <div className="sub">{split.map((s) => `${s.name} ${s.remaining}`).join(' · ')}</div>
-        </div>
+      {withPasses.map(({ gym, remaining, purchased, lost, split }) => (
+        <Ticket
+          key={gym.id}
+          color={gymColor(gym.id)}
+          name={gym.name}
+          total={purchased}
+          left={remaining}
+          lost={lost}
+          sub={<div className="sub">{split.map((s) => `${s.name} ${s.remaining}`).join(' · ')}</div>}
+        />
       ))}
       {withPasses.length === 0 && <p className="muted">Nobody has any passes left.</p>}
       {empty.length > 0 && withPasses.length > 0 && (

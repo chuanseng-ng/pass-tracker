@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Meter, Screen } from '../components/ui';
+import { Ticket } from '../components/PunchCard';
+import { Screen, StampedNote } from '../components/ui';
 import { balanceFor, memberSummary } from '../core/ledger';
 import { formatDate, plural } from '../lib/dates';
 import { formatCents } from '../lib/money';
@@ -50,7 +51,7 @@ export function ViewerPicker({ onDone }: { onDone?: () => void }) {
 }
 
 export function Home() {
-  const { token, data, ledger, viewer, memberName, gymName } = useGroup();
+  const { token, data, ledger, viewer, memberName, gymName, gymColor } = useGroup();
   const [picking, setPicking] = useState(false);
   const [showEmpty, setShowEmpty] = useState(false);
   const base = `/g/${token}`;
@@ -73,6 +74,7 @@ export function Home() {
       eyebrow={data.group.name}
       tab="home"
       base={base}
+      mark
       action={
         <button type="button" className="pill-button" onClick={() => setPicking(true)}>
           Viewing as {viewer.name}
@@ -109,70 +111,69 @@ export function Home() {
       </div>
 
       {expiring.length > 0 && (
-        <div className="warning-card">
-          <div className="warning-title">Expiring soon</div>
+        <StampedNote stamp="Expiring soon">
           {expiring.map((e) => (
             <div key={e.purchaseId}>
-              <div className="warning-main">
+              <div className="stamped-main">
                 {gymName(e.gymId)}: {plural(e.remaining, 'pass')} {e.remaining === 1 ? 'expires' : 'expire'}{' '}
                 {formatDate(e.expiresOn)}
               </div>
-              <div className="warning-sub">{e.daysLeft === 0 ? 'Last day today' : `${plural(e.daysLeft, 'day')} left`}</div>
+              <div className="small warn-text">{e.daysLeft === 0 ? 'Last day today' : `${plural(e.daysLeft, 'day')} left`}</div>
             </div>
           ))}
-        </div>
+        </StampedNote>
       )}
 
       {myShortfalls > 0 && (
-        <div className="warning-card">
-          <div className="warning-title">Check History</div>
-          <div className="warning-main">
+        <StampedNote stamp="Check History">
+          <div className="stamped-main">
             {plural(myShortfalls, 'use')} of your passes {myShortfalls === 1 ? 'is' : 'are'} for more passes than you had
             on that date.
           </div>
-        </div>
+        </StampedNote>
       )}
 
-      <section>
+      <section className="tickets">
         <div className="section-head">
           <h2>Balances</h2>
           <Link to={`${base}/overview`}>Group overview</Link>
         </div>
-        <div className="card card-list">
-          {shown.map(({ gym, balance }) => (
-            <div className="balance" key={gym.id}>
-              <div className="balance-top">
-                <div className="balance-name">{gym.name}</div>
-                <div className="balance-count">
-                  <strong>{balance.remaining}</strong> <span className="muted">of {balance.purchasedTotal} left</span>
-                </div>
-              </div>
-              <Meter value={balance.remaining} total={balance.purchasedTotal} />
-              {balance.remaining > 0 && (
-                <div className={`small ${warnFrom.has(gym.id) ? 'warn-text' : 'muted'}`}>
-                  {balance.nextExpiry ? `Expires ${formatDate(balance.nextExpiry)}` : 'No expiry date set'}
-                  {balance.lost > 0 && ` · ${balance.lost} expired unused`}
-                </div>
-              )}
-              {balance.remaining === 0 && balance.lost > 0 && (
-                <div className="small muted">{balance.lost} expired unused</div>
-              )}
-            </div>
-          ))}
-          {withPasses.length === 0 && !showEmpty && (
-            <div className="balance muted">You have no passes right now. Add a purchase to start.</div>
-          )}
-          {without.length > 0 && (
-            <button type="button" className="link-row" aria-expanded={showEmpty} onClick={() => setShowEmpty(!showEmpty)}>
-              {showEmpty ? 'Hide' : 'Show'} {plural(without.length, 'gym')} with no passes
-            </button>
-          )}
-          {data.gyms.length === 0 && (
-            <Link className="link-row" to={`${base}/settings/gym/new`}>
-              Add your first gym
-            </Link>
-          )}
-        </div>
+        {shown.map(({ gym, balance }) => (
+          <Ticket
+            key={gym.id}
+            color={gymColor(gym.id)}
+            name={gym.name}
+            total={balance.purchasedTotal}
+            left={balance.remaining}
+            lost={balance.lost}
+            sub={
+              <>
+                {balance.remaining > 0 && (
+                  <div className={`small ${warnFrom.has(gym.id) ? 'warn-text' : 'muted'}`}>
+                    {balance.nextExpiry ? `Expires ${formatDate(balance.nextExpiry)}` : 'No expiry date set'}
+                    {balance.lost > 0 && ` · ${balance.lost} expired unused`}
+                  </div>
+                )}
+                {balance.remaining === 0 && balance.lost > 0 && (
+                  <div className="small muted">{balance.lost} expired unused</div>
+                )}
+              </>
+            }
+          />
+        ))}
+        {withPasses.length === 0 && !showEmpty && (
+          <div className="card card-pad muted">You have no passes right now. Add a purchase to start.</div>
+        )}
+        {without.length > 0 && (
+          <button type="button" className="link-row link-row-bare" aria-expanded={showEmpty} onClick={() => setShowEmpty(!showEmpty)}>
+            {showEmpty ? 'Hide' : 'Show'} {plural(without.length, 'gym')} with no passes
+          </button>
+        )}
+        {data.gyms.length === 0 && (
+          <Link className="link-row link-row-bare" to={`${base}/settings/gym/new`}>
+            Add your first gym
+          </Link>
+        )}
       </section>
     </Screen>
   );

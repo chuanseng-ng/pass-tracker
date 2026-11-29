@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { computeLedger, type Gym, type GroupData, type Ledger, type Member, type Outlet } from '../core/ledger';
 import type { DataApi } from '../data/api';
 import { todayISO } from '../lib/dates';
+import { GYM_COLORS, assignGymColors, type GymColor } from '../lib/gymColors';
 import { forgetGroup, rememberGroup } from '../lib/recentGroups';
 
 export interface GroupState {
@@ -21,6 +22,8 @@ export interface GroupState {
   activeMembers: Member[];
   outletsOf: (gymId: string) => Outlet[];
   gym: (id: string) => Gym | undefined;
+  /** The colour a gym is shown in: its chosen one, or the automatic one. */
+  gymColor: (id: string) => GymColor;
 }
 
 const GroupContext = createContext<GroupState | null>(null);
@@ -85,6 +88,7 @@ export function GroupProvider({ token, api, children }: { token: string; api: Da
     const members = new Map(data.members.map((m) => [m.id, m]));
     const gyms = new Map(data.gyms.map((g) => [g.id, g]));
     const outlets = new Map(data.outlets.map((o) => [o.id, o]));
+    const colors = assignGymColors(data.gyms);
     return {
       token,
       data,
@@ -107,6 +111,7 @@ export function GroupProvider({ token, api, children }: { token: string; api: Da
       activeMembers: data.members.filter((m) => m.active),
       outletsOf: (gymId) => data.outlets.filter((o) => o.gym_id === gymId),
       gym: (id) => gyms.get(id),
+      gymColor: (id) => colors.get(id) ?? GYM_COLORS[0],
     };
   }, [data, token, today, viewerId, api, mutate]);
 

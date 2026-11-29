@@ -117,6 +117,54 @@ select pg_temp.check_true(
   public.save_gym((select v from t where k = 'tok_a'), (select v from t where k = 'gym')::uuid, 'Boulder One', 180)
     ->> 'default_validity_days' = '180', 'gym default validity can be changed');
 
+-- 4b. Gym colours. (The save_gym calls above use the old argument list with
+-- no colour, which must keep working for phones still running the previous
+-- version of the app.)
+select pg_temp.check_true(
+  (select count(*) = 2 and bool_and(y ->> 'color' is null and (y::jsonb ? 'color'))
+   from json_array_elements(public.get_group_data((select v from t where k = 'tok_a')) -> 'gyms') y),
+  'a gym saved without a colour is on automatic: get_group_data returns color as null');
+select pg_temp.check_true(
+  public.save_gym((select v from t where k = 'tok_a'), (select v from t where k = 'gym2')::uuid, 'Boulder Two', null, 'teal')
+    ->> 'color' = 'teal', 'a gym colour can be saved');
+select pg_temp.check_true(
+  (select count(*) = 1 from json_array_elements(public.get_group_data((select v from t where k = 'tok_a')) -> 'gyms') y
+   where y ->> 'id' = (select v from t where k = 'gym2') and y ->> 'color' = 'teal'),
+  'get_group_data returns the saved gym colour');
+select pg_temp.expect_error(
+  format($$select public.save_gym(%L, %L, 'Boulder Two', null, 'chartreuse')$$,
+    (select v from t where k = 'tok_a'), (select v from t where k = 'gym2')),
+  'a gym colour outside the palette is rejected');
+select pg_temp.expect_error(
+  format($$select public.save_gym(%L, %L, 'Boulder Two', null, 'Teal')$$,
+    (select v from t where k = 'tok_a'), (select v from t where k = 'gym2')),
+  'a gym colour key must be lowercase');
+select pg_temp.expect_error(
+  format($$select public.save_gym(%L, %L, 'Boulder Two', null, 'teal')$$,
+    (select v from t where k = 'tok_b'), (select v from t where k = 'gym2')),
+  'cannot colour another group''s gym');
+select pg_temp.check_true(
+  (select count(*) = 1 from json_array_elements(public.get_group_data((select v from t where k = 'tok_a')) -> 'gyms') y
+   where y ->> 'id' = (select v from t where k = 'gym2') and y ->> 'color' = 'teal'),
+  'a rejected colour leaves the saved one in place');
+select pg_temp.check_true(
+  public.save_gym((select v from t where k = 'tok_a'), (select v from t where k = 'gym2')::uuid, 'Boulder Two', null, '  ')
+    ->> 'color' is null, 'a blank gym colour means automatic');
+insert into t select 'gym_red', public.save_gym((select v from t where k = 'tok_a'), null, 'Boulder Red', 30, 'red') ->> 'id';
+select pg_temp.check_true(
+  (select count(*) = 1 from json_array_elements(public.get_group_data((select v from t where k = 'tok_a')) -> 'gyms') y
+   where y ->> 'id' = (select v from t where k = 'gym_red') and y ->> 'color' = 'red'),
+  'a new gym can be created with a colour');
+select pg_temp.check_true(
+  (select r ->> 'color' is null and r ->> 'name' = 'Boulder Red'
+   from public.save_gym((select v from t where k = 'tok_a'), (select v from t where k = 'gym_red')::uuid, 'Boulder Red', 30) r),
+  'the old save_gym argument list still works and puts the gym on automatic');
+-- Remove it so the counts below start from the same rows as before.
+select public.delete_gym((select v from t where k = 'tok_a'), (select v from t where k = 'gym_red')::uuid);
+select pg_temp.check_true(
+  (select count(*) = 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'save_gym'),
+  'only one save_gym exists (the old signature was dropped)');
+
 -- 5. Purchases, uses, repayments.
 insert into t select 'purchase', public.save_purchase(
   (select v from t where k = 'tok_a'), null, (select v from t where k = 'gym')::uuid, (select v from t where k = 'outlet')::uuid,

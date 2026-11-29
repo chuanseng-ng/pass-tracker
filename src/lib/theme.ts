@@ -23,7 +23,7 @@ export const THEME_OPTIONS: { value: ThemeChoice; label: string }[] = [
 ];
 
 /** Browser toolbar colour; matches --ground in styles.css for each theme. */
-export const THEME_COLOR: Record<ResolvedTheme, string> = { light: '#f4f5f2', dark: '#121613' };
+export const THEME_COLOR: Record<ResolvedTheme, string> = { light: '#eceeed', dark: '#15181a' };
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 

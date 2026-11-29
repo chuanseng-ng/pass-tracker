@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Note, TextField, friendlyError } from '../components/ui';
+import { HoldMark, Note, TextField, friendlyError } from '../components/ui';
 import type { Group } from '../core/ledger';
 import type { DataApi } from '../data/api';
 import { forgetGroup, parseGroupLink, readRecentGroups } from '../lib/recentGroups';
@@ -96,9 +96,12 @@ export function Landing({ api, localOnly }: { api: DataApi; localOnly: boolean }
   return (
     <form className="app" onSubmit={submit} noValidate>
       <header className="header">
-        <div>
-          <div className="eyebrow">Pass tracker</div>
-          <h1>Your groups</h1>
+        <div className="header-title">
+          <HoldMark />
+          <div>
+            <div className="eyebrow">Pass tracker</div>
+            <h1>Your groups</h1>
+          </div>
         </div>
       </header>
       <main className="page form">
