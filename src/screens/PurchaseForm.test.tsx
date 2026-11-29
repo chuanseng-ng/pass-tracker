@@ -156,6 +156,101 @@ describe('Add purchase', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Ana will owe Cho S$25.00 for this pass.');
   });
 
+  describe('moving a priced purchase to a gym with another currency', () => {
+    const saveChanges = () => screen.getByRole('button', { name: 'Save changes' });
+
+    /** Cliff Lab is priced in ringgit; Ana has a S$174.50 batch at Boulder Hall. */
+    async function pricedAtBoulderHall(price: number | null = 17450) {
+      await group.api.saveGym(group.token, { id: group.ids['Cliff Lab'], name: 'Cliff Lab', default_validity_days: null, currency: 'MYR' });
+      return group.api.savePurchase(group.token, {
+        gym_id: group.ids['Boulder Hall'],
+        outlet_id: null,
+        owner_id: group.ids['Ana'],
+        purchased_on: '2030-01-01',
+        pass_count: 10,
+        total_price_cents: price,
+        expires_on: null,
+      });
+    }
+
+    it('refuses, says why, and saves nothing', async () => {
+      const user = userEvent.setup();
+      const purchase = await pricedAtBoulderHall();
+      group.open(`/purchase/${purchase.id}`);
+      await screen.findByRole('heading', { name: 'Edit purchase' });
+      await user.click(radio('Cliff Lab'));
+
+      const alert = screen.getByRole('alert');
+      expect(alert).toHaveTextContent('This purchase has a price in Singapore dollar (SGD)');
+      expect(alert).toHaveTextContent('Cliff Lab uses Malaysian ringgit (MYR)');
+      expect(alert).toHaveTextContent('Clear the price and save, then enter it again in MYR.');
+
+      await user.click(saveChanges());
+      expect(screen.getByRole('heading', { name: 'Edit purchase' })).toBeInTheDocument();
+      expect((await group.data()).purchases[0]).toMatchObject({ gym_id: group.ids['Boulder Hall'], total_price_cents: 17450 });
+    });
+
+    it('drops the warning when the gym is switched back', async () => {
+      const user = userEvent.setup();
+      const purchase = await pricedAtBoulderHall();
+      group.open(`/purchase/${purchase.id}`);
+      await screen.findByRole('heading', { name: 'Edit purchase' });
+      await user.click(radio('Cliff Lab'));
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      await user.click(radio('Boulder Hall'));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('allows the move once the price is cleared, saving it with no price', async () => {
+      const user = userEvent.setup();
+      const purchase = await pricedAtBoulderHall();
+      group.open(`/purchase/${purchase.id}`);
+      await screen.findByRole('heading', { name: 'Edit purchase' });
+      await user.click(radio('Cliff Lab'));
+      await user.clear(screen.getByLabelText('Total paid (RM)'));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      await user.click(saveChanges());
+
+      expect(await screen.findByRole('heading', { name: 'History' })).toBeInTheDocument();
+      expect((await group.data()).purchases[0]).toMatchObject({ gym_id: group.ids['Cliff Lab'], total_price_cents: null });
+    });
+
+    it('lets an unpriced purchase move and take a price in the new currency', async () => {
+      const user = userEvent.setup();
+      const purchase = await pricedAtBoulderHall(null);
+      group.open(`/purchase/${purchase.id}`);
+      await screen.findByRole('heading', { name: 'Edit purchase' });
+      await user.click(radio('Cliff Lab'));
+      await user.type(screen.getByLabelText('Total paid (RM)'), '225');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      await user.click(saveChanges());
+
+      expect(await screen.findByRole('heading', { name: 'History' })).toBeInTheDocument();
+      expect((await group.data()).purchases[0]).toMatchObject({ gym_id: group.ids['Cliff Lab'], total_price_cents: 22500 });
+    });
+
+    it('does not get in the way when both gyms use the same currency', async () => {
+      const user = userEvent.setup();
+      const purchase = await group.api.savePurchase(group.token, {
+        gym_id: group.ids['Boulder Hall'],
+        outlet_id: null,
+        owner_id: group.ids['Ana'],
+        purchased_on: '2030-01-01',
+        pass_count: 10,
+        total_price_cents: 17450,
+        expires_on: null,
+      });
+      group.open(`/purchase/${purchase.id}`);
+      await screen.findByRole('heading', { name: 'Edit purchase' });
+      await user.click(radio('Cliff Lab'));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      await user.click(saveChanges());
+
+      expect(await screen.findByRole('heading', { name: 'History' })).toBeInTheDocument();
+      expect((await group.data()).purchases[0]).toMatchObject({ gym_id: group.ids['Cliff Lab'], total_price_cents: 17450 });
+    });
+  });
+
   it('sets the price on an existing batch without inventing an expiry', async () => {
     const user = userEvent.setup();
     const purchase = await group.api.savePurchase(group.token, {

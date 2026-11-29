@@ -79,6 +79,15 @@ export function PurchaseForm() {
   const currency = gymCurrency(gym, data.group.currency);
   const parsedPrice = price.trim() === '' ? null : parseMoney(price, currency);
   const priceCents = parsedPrice?.ok ? parsedPrice.amount : null;
+  // An existing price is a number in the currency of the gym it was saved at.
+  // Moving the purchase to a gym with another currency would relabel that
+  // number (S$174.50 would become RM 174.50) and change what people owe, so
+  // it is refused until the price has been cleared and saved.
+  const savedCurrency = editing ? gymCurrency(gymById(editing.gym_id), data.group.currency) : currency;
+  const relabelsPrice = Boolean(editing && editing.total_price_cents !== null && currency !== savedCurrency && price.trim() !== '');
+  const relabelMessage = relabelsPrice
+    ? `This purchase has a price in ${currencyInfo(savedCurrency).name} (${savedCurrency}), and ${gym?.name ?? 'that gym'} uses ${currencyInfo(currency).name} (${currency}). Nothing is converted, so it can’t be moved with its price. Clear the price and save, then enter it again in ${currency}.`
+    : null;
   const cancelTo = editing ? (returnTo === 'settle' ? `${base}/settle` : `${base}/history`) : returnTo === 'use' ? `${base}/use` : base;
 
   /** Follow the gym default until the person types their own expiry. */
@@ -95,6 +104,7 @@ export function PurchaseForm() {
   function validate(): Record<string, string> {
     const found: Record<string, string> = {};
     if (!gymId) found.gym = 'Choose a gym.';
+    else if (relabelMessage) found.gym = relabelMessage;
     if (!ownerId) found.owner = 'Choose who paid.';
     if (!(countNumber >= 1)) found.count = 'Enter how many passes, as a whole number of 1 or more.';
     if (parsedPrice && !parsedPrice.ok) found.price = moneyError(parsedPrice.reason, currency, ', or leave it blank');
@@ -173,9 +183,10 @@ export function PurchaseForm() {
               clearPriceError();
             }}
           />
-          {errors.gym && (
+          {/* Shown as soon as the gym is switched, not only after pressing Save. */}
+          {(relabelMessage ?? errors.gym) && (
             <div className="field-error" role="alert">
-              {errors.gym}
+              {relabelMessage ?? errors.gym}
             </div>
           )}
         </div>

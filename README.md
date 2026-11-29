@@ -166,6 +166,12 @@ purchase, and a group's main currency once it has a priced purchase at a gym
 with no currency of its own or a repayment in the main currency. The local
 adapter mirrors both rules.
 
+One related case is guarded in the app only: the Edit purchase form refuses to
+move a purchase that has a price to a gym with a different currency until the
+price is cleared (`src/screens/PurchaseForm.tsx`). `save_purchase` itself does
+not check this, so a caller that bypasses the form could still relabel a price
+that way.
+
 ### Data model
 
 ```mermaid

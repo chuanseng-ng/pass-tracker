@@ -250,6 +250,11 @@ people owe. So:
 - The **group's main currency is locked** once there is a priced purchase at a
   gym that uses the main currency, or a repayment recorded in the main
   currency.
+- A **purchase with a price can't be moved to a gym that uses another
+  currency.** When editing a purchase, switching the gym to one in a different
+  currency shows a message and Save does nothing. Clear the price and save,
+  then open the purchase again and enter the price in the new currency. A
+  purchase with no price can be moved freely.
 
 The form says so when this has happened. Set currencies before entering
 prices. If a gym really was entered in the wrong currency, either add a new
