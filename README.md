@@ -43,6 +43,10 @@ This README is for developers. **People using the app should read the
 - **More than one currency.** A group chooses its main currency, and a gym
   abroad can have its own. What people owe is kept separately per currency
   ("Ben owes Ana S$34.90 and RM 45.00"); nothing is ever converted.
+- **Plan: climbing history.** A month calendar with a dot per gym on every
+  day someone climbed, the entries of a chosen day, and when each gym was last
+  climbed, all worked out from the logged uses. It shows the past only;
+  planning sessions ahead is a later stage and is not built yet.
 - **History.** Every entry can be edited or deleted; everything is
   recomputed.
 - **A colour per gym.** Assigned automatically from twelve distinct colours,
@@ -61,6 +65,9 @@ anyone who has it can read and change that group's data.
   <img src="docs/images/5-settle-up.png" alt="Settle up" width="195">
   <img src="docs/images/7-group-overview.png" alt="Group overview" width="195">
   <img src="docs/images/gym-colour.png" alt="Choosing a gym's colour" width="195">
+</p>
+<p>
+  <img src="docs/images/9-plan.png" alt="Plan: a month calendar with a dot per gym climbed, the chosen day's entries, and when each gym was last climbed" width="195">
 </p>
 
 ## How it fits together
@@ -250,9 +257,10 @@ erDiagram
 ```
 src/core/        the ledger logic and its tests
 src/data/        DataApi, the Postgres-function adapter, the dev-only local adapter
-src/screens/     the seven screens, the start page and the forms
-src/components/  shared UI pieces, including the punch card
-src/lib/         currencies, money, dates, CSV, theme, gym colours, remembered groups
+src/screens/     the eight screens (Plan.tsx is the calendar), the start page and the forms
+src/components/  shared UI pieces, including the punch card and the tab bar
+src/lib/         currencies, money, dates, the Plan calendar logic (calendar.ts),
+                 CSV, theme, gym colours, remembered groups
 src/state/       the loaded group and its computed ledger
 supabase/        config, migrations, SQL checks
 scripts/         spreadsheet import, local helpers
@@ -329,6 +337,13 @@ VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=local-dev npm ru
   assignment and remembered groups (`src/lib/*.test.ts`);
 - the screens with more than one currency, and the currency guards in the
   local adapter (`src/screens/Currencies.test.tsx`);
+- the Plan calendar logic: the Monday-first month grid (28 to 31 days, year
+  boundaries), uses grouped by day and gym, the member filter, "last climbed"
+  with day differences, and that no time zone shifts a day
+  (`src/lib/calendar.test.ts`);
+- the Plan screen: dots and day names, month navigation, keyboard use,
+  selecting a day, the member filter, the empty state and the fifth tab
+  (`src/screens/Plan.test.tsx`);
 - the punch card (`src/components/PunchCard.test.tsx`);
 - the Log a use, Add purchase and gym forms and the start page
   (`src/screens/*.test.tsx`);
@@ -343,7 +358,8 @@ including older argument lists that installed copies of the app may still send.
 `npm run e2e` needs the app running and Playwright with Chromium installed
 (`npm i -D playwright && npx playwright install chromium`); Playwright is not
 a dependency of the app. Screenshots go to `$SCREENS_DIR` (default
-`e2e/screens`, git-ignored). Set `COLOR_SCHEME=dark` to run it in dark mode.
+`e2e/screens`, git-ignored). Set `COLOR_SCHEME=dark` to run it in dark mode,
+or `VIEWPORT_WIDTH=360` for a narrower phone.
 The pictures in `docs/images/` come from this walk-through, except
 `8-settle-two-currencies.png`, which comes from `npm run e2e:currencies`
 (`e2e/two-currencies.mjs`), run the same way.

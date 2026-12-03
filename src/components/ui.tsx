@@ -19,10 +19,11 @@ export function friendlyError(error: unknown): string {
   return message;
 }
 
-export type Tab = 'home' | 'history' | 'settle' | 'settings';
+export type Tab = 'home' | 'plan' | 'history' | 'settle' | 'settings';
 
 const TABS: { tab: Tab; to: string; label: string }[] = [
   { tab: 'home', to: '', label: 'Home' },
+  { tab: 'plan', to: 'plan', label: 'Plan' },
   { tab: 'history', to: 'history', label: 'History' },
   { tab: 'settle', to: 'settle', label: 'Settle up' },
   { tab: 'settings', to: 'settings', label: 'Settings' },

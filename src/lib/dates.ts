@@ -33,6 +33,51 @@ export function monthLabel(date: ISODate): string {
   return `${MONTHS[m - 1]} ${y}`;
 }
 
+/** Monday first, the way the Plan calendar lays out a week. */
+export const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
+
+function iso(y: number, m: number, d: number): ISODate {
+  return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+/**
+ * The day of the week of a calendar date: 0 = Monday … 6 = Sunday. Worked out
+ * from the date's own numbers, so it is the same on every device.
+ */
+export function weekdayIndex(date: ISODate): number {
+  const [y, m, d] = parts(date);
+  return (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;
+}
+
+/** How many days the month containing `date` has. */
+export function daysInMonth(date: ISODate): number {
+  const [y, m] = parts(date);
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+/** The first day of the month containing `date`. */
+export function monthStart(date: ISODate): ISODate {
+  const [y, m] = parts(date);
+  return iso(y, m, 1);
+}
+
+/** The first day of the month `months` after (or, negative, before) the month containing `date`. */
+export function addMonths(date: ISODate, months: number): ISODate {
+  const [y, m] = parts(date);
+  const index = y * 12 + (m - 1) + months;
+  return iso(Math.floor(index / 12), (((index % 12) + 12) % 12) + 1, 1);
+}
+
+export function sameMonth(a: ISODate, b: ISODate): boolean {
+  return a.slice(0, 7) === b.slice(0, 7);
+}
+
+/** "Tuesday 17 November" */
+export function formatLongDate(date: ISODate): string {
+  const [, m, d] = parts(date);
+  return `${WEEKDAYS[weekdayIndex(date)]} ${d} ${MONTHS[m - 1]}`;
+}
+
 export function isISODate(value: string): value is ISODate {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [y, m, d] = parts(value);

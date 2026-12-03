@@ -7,7 +7,8 @@
  * (`npm i -D playwright && npx playwright install chromium`); Playwright is
  * deliberately not a dependency of the app. It creates a group, adds gyms
  * and purchases, logs uses by other members, checks the debt on Settle up,
- * records a repayment, and saves a screenshot of each of the seven screens.
+ * records a repayment, checks the Plan calendar of past climbing, and saves a
+ * screenshot of each of the eight screens.
  * It exits non-zero on the first thing that is not as expected.
  */
 import { mkdirSync } from 'node:fs';
@@ -23,7 +24,9 @@ mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch();
 // COLOR_SCHEME=dark runs the same walk-through with the device set to dark mode.
 const colorScheme = process.env.COLOR_SCHEME === 'dark' ? 'dark' : 'light';
-const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'en-SG', colorScheme });
+// VIEWPORT_WIDTH=360 runs it on a narrower phone.
+const VIEWPORT = { width: Number(process.env.VIEWPORT_WIDTH) || 390, height: 844 };
+const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 2, locale: 'en-SG', colorScheme });
 const page = await context.newPage();
 page.setDefaultTimeout(10_000);
 const problems = [];
@@ -35,7 +38,6 @@ page.on('dialog', (dialog) => dialog.accept());
 
 let step = 0;
 const done = (text) => console.log(`  ${String(++step).padStart(2)}. ${text}`);
-const VIEWPORT = { width: 390, height: 844 };
 /** Screenshot at phone width; the viewport grows so a long screen is captured whole. */
 const shot = async (name) => {
   await page.evaluate(() => document.fonts.ready);
@@ -46,6 +48,12 @@ const shot = async (name) => {
 };
 const expectText = async (text) => {
   await page.getByText(text, { exact: false }).first().waitFor();
+};
+/** The date `days` before today on this machine, as YYYY-MM-DD (0 = today). */
+const daysAgo = (days) => {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 const radio = (name) => page.getByRole('radio', { name, exact: true });
 const tab = (name) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true });
@@ -239,6 +247,67 @@ try {
   await expectText('Ana 7');
   await shot('7-group-overview');
   done('Home and Group overview show the recomputed balances');
+
+  // --- plan: the calendar of past climbing ----------------------------------------
+  // Earlier days need passes bought before them: Ben buys at Summit Yard ten
+  // days ago, then climbs there with Cho nine days ago and Dev two days ago.
+  await tab('Home').click();
+  await page.getByRole('link', { name: 'Add purchase' }).click();
+  await radio('Summit Yard').click();
+  await radio('Ben').click();
+  await page.getByLabel('Number of passes').fill('6');
+  await page.getByLabel('Total paid (S$)').fill('90');
+  await page.getByLabel('Bought on').fill(daysAgo(10));
+  await page.getByRole('button', { name: 'Save purchase' }).click();
+  await page.getByRole('heading', { name: 'My passes' }).waitFor();
+  for (const [left, climber, ago] of [[6, 'Ben', 9], [5, 'Cho', 9], [4, 'Dev', 2]]) {
+    await page.getByRole('link', { name: 'Log a use' }).click();
+    await radio('Summit Yard').click();
+    await radio(`Ben · ${left} left`).click();
+    await radio(climber).click();
+    await page.getByLabel('Date').fill(daysAgo(ago));
+    await page.getByRole('button', { name: 'Save use' }).click();
+    await page.getByRole('heading', { name: 'My passes' }).waitFor();
+  }
+
+  await tab('Plan').click();
+  await page.getByRole('heading', { name: 'Plan', exact: true }).waitFor();
+  const tabNames = await page.getByRole('navigation', { name: 'Main' }).getByRole('link').allTextContents();
+  if (tabNames.join('|') !== 'Home|Plan|History|Settle up|Settings') throw new Error(`Tabs are ${tabNames.join(', ')}`);
+  const dayCell = (date) => page.locator(`.cal-day[data-date="${date}"]`);
+  const todayCell = dayCell(daysAgo(0));
+  const todayName = await todayCell.getAttribute('aria-label');
+  if (!todayName.endsWith(', today, climbed at Boulder Hall, Granite Co and Chalk Room')) throw new Error(`Today is named "${todayName}"`);
+  if ((await todayCell.getAttribute('aria-pressed')) !== 'true') throw new Error('Plan did not open with today selected');
+  if ((await todayCell.locator('.cal-dot').count()) !== 3) throw new Error('Today does not show a dot for each of its three gyms');
+  // Boulder Hall was climbed at West and with no outlet given, so it has two cards.
+  if ((await page.locator('.day-card').count()) !== 4) throw new Error('Today does not show a card for each gym and outlet climbed');
+  await page.locator('.day-card', { hasText: 'Boulder Hall' }).getByText('Ben · 2 passes used').waitFor();
+  const last = await page.locator('.last-row').allTextContents();
+  if (last.length !== 4 || !last[0].endsWith('· today') || !last[3].startsWith('Summit Yard') || !last[3].endsWith('· 2 days ago')) {
+    throw new Error(`Last climbed reads: ${last.join(' / ')}`);
+  }
+  await shot('9-plan');
+  done('Plan opens on this month with today selected: three gym dots, four cards, and four gyms under "Last climbed"');
+
+  // Nine days ago may be in the month before.
+  if (!(await dayCell(daysAgo(9)).count())) await page.getByRole('button', { name: 'Previous month' }).click();
+  await dayCell(daysAgo(9)).click();
+  const both = page.locator('.day-card', { hasText: 'Summit Yard' });
+  await both.getByText('Ben · 1 pass used').waitFor();
+  await both.getByText('Cho · 1 pass used').waitFor();
+  await page.getByLabel('Person').selectOption({ label: 'Cho' });
+  await both.getByText('Cho · 1 pass used').waitFor();
+  if (await both.getByText('Ben · 1 pass used').count()) throw new Error('The member filter still shows Ben');
+  if ((await page.locator('.last-row').count()) !== 1) throw new Error('The member filter did not narrow "Last climbed" to one gym');
+  await page.getByLabel('Person').selectOption({ label: 'Everyone' });
+  // A day with a single use opens that use for editing.
+  if (!(await dayCell(daysAgo(2)).count())) await page.getByRole('button', { name: /^(Next month|Back to this month)$/ }).first().click();
+  await dayCell(daysAgo(2)).click();
+  await page.locator('.day-card', { hasText: 'Dev · 1 pass used' }).click();
+  await page.getByRole('heading', { name: 'Edit use' }).waitFor();
+  if ((await page.getByLabel('Date').inputValue()) !== daysAgo(2)) throw new Error('The card did not open its own use');
+  done('Plan shows an earlier day with two climbers, filters by member, and opens a single use for editing');
 
   // The choice of member survives a reload (remembered on this device).
   await page.goto(link);

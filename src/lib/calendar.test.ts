@@ -1,0 +1,337 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  EVERYONE,
+  agoLabel,
+  climbsByDay,
+  dayLabel,
+  defaultSelectedDay,
+  dotsFor,
+  gymsClimbed,
+  lastClimbed,
+  lastClimbedLabel,
+  monthGrid,
+  shiftMonth,
+  usesClimbedBy,
+  type CalendarUse,
+} from './calendar';
+import { WEEKDAYS, addMonths, daysInMonth, formatLongDate, monthStart, sameMonth, weekdayIndex } from './dates';
+
+let seq = 0;
+/** A made-up use. Each one is logged a second after the one before. */
+function use(used_on: string, gym_id: string, used_by_id: string | null, pass_count = 1, outlet_id: string | null = null): CalendarUse {
+  seq += 1;
+  return { id: `u${seq}`, gym_id, outlet_id, used_by_id, used_on, pass_count, created_at: `2026-01-01T00:00:${String(seq).padStart(2, '0')}Z` };
+}
+
+afterEach(() => {
+  seq = 0;
+  vi.unstubAllEnvs();
+});
+
+describe('date helpers for the calendar', () => {
+  it('names the weekday of a date, Monday first', () => {
+    expect(WEEKDAYS[0]).toBe('Monday');
+    expect(weekdayIndex('2026-11-17')).toBe(1); // a Tuesday
+    expect(weekdayIndex('2026-11-01')).toBe(6); // a Sunday
+    expect(weekdayIndex('2026-11-30')).toBe(0); // a Monday
+    expect(weekdayIndex('2028-02-29')).toBe(1);
+    expect(weekdayIndex('2000-01-01')).toBe(5); // a Saturday
+  });
+
+  it('knows how long each month is, leap years included', () => {
+    expect(daysInMonth('2027-02-10')).toBe(28);
+    expect(daysInMonth('2028-02-10')).toBe(29);
+    expect(daysInMonth('2100-02-01')).toBe(28);
+    expect(daysInMonth('2000-02-01')).toBe(29);
+    expect(daysInMonth('2026-11-30')).toBe(30);
+    expect(daysInMonth('2026-12-01')).toBe(31);
+  });
+
+  it('finds the start of a month and steps between months', () => {
+    expect(monthStart('2026-11-17')).toBe('2026-11-01');
+    expect(addMonths('2026-11-17', 1)).toBe('2026-12-01');
+    expect(addMonths('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addMonths('2027-01-15', -1)).toBe('2026-12-01');
+    expect(addMonths('2026-01-31', 1)).toBe('2026-02-01');
+    expect(addMonths('2026-03-10', -14)).toBe('2025-01-01');
+    expect(addMonths('2026-03-10', 0)).toBe('2026-03-01');
+    expect(shiftMonth('2026-12-01', 1)).toBe('2027-01-01');
+    expect(shiftMonth('2027-01-01', -1)).toBe('2026-12-01');
+    expect(sameMonth('2026-11-01', '2026-11-30')).toBe(true);
+    expect(sameMonth('2026-11-30', '2026-12-01')).toBe(false);
+    expect(sameMonth('2026-11-30', '2027-11-30')).toBe(false);
+  });
+
+  it('writes a date out in full', () => {
+    expect(formatLongDate('2026-11-17')).toBe('Tuesday 17 November');
+    expect(formatLongDate('2026-12-05')).toBe('Saturday 5 December');
+    expect(formatLongDate('2027-01-01')).toBe('Friday 1 January');
+  });
+});
+
+describe('monthGrid', () => {
+  const dates = (month: string) => monthGrid(month).map((week) => week.map((d) => d.date));
+  const inMonth = (month: string) => monthGrid(month).flat().filter((d) => d.inMonth);
+
+  it('starts every week on Monday and always has whole weeks', () => {
+    for (const month of ['2026-11-01', '2026-12-01', '2027-02-01', '2028-02-01', '2027-01-01', '2026-06-01', '2026-08-01']) {
+      const weeks = monthGrid(month);
+      for (const week of weeks) {
+        expect(week).toHaveLength(7);
+        expect(week.map((d) => weekdayIndex(d.date))).toEqual([0, 1, 2, 3, 4, 5, 6]);
+      }
+      // Consecutive days, with no gap or repeat.
+      const flat = weeks.flat().map((d) => d.date);
+      expect(new Set(flat).size).toBe(flat.length);
+      expect([...flat].sort()).toEqual(flat);
+    }
+  });
+
+  it('fills the first week with the end of the month before (30 days, starting on a Sunday)', () => {
+    const weeks = dates('2026-11-17');
+    expect(weeks).toHaveLength(6);
+    expect(weeks[0]).toEqual(['2026-10-26', '2026-10-27', '2026-10-28', '2026-10-29', '2026-10-30', '2026-10-31', '2026-11-01']);
+    expect(weeks[5]).toEqual(['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06']);
+    expect(inMonth('2026-11-17')).toHaveLength(30);
+  });
+
+  it('lays out a 31-day month that starts on a Tuesday in five weeks', () => {
+    const weeks = dates('2026-12-01');
+    expect(weeks).toHaveLength(5);
+    expect(weeks[0][0]).toBe('2026-11-30');
+    expect(weeks[0][1]).toBe('2026-12-01');
+    expect(weeks[4]).toEqual(['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']);
+    expect(inMonth('2026-12-01')).toHaveLength(31);
+  });
+
+  it('needs only four weeks for a 28-day February that starts on a Monday', () => {
+    const weeks = monthGrid('2027-02-01');
+    expect(weeks).toHaveLength(4);
+    expect(weeks.flat().every((d) => d.inMonth)).toBe(true);
+    expect(weeks[0][0]).toMatchObject({ date: '2027-02-01', day: 1 });
+    expect(weeks[3][6]).toMatchObject({ date: '2027-02-28', day: 28 });
+  });
+
+  it('includes 29 February in a leap year', () => {
+    const days = inMonth('2028-02-01');
+    expect(days).toHaveLength(29);
+    expect(days.at(-1)).toMatchObject({ date: '2028-02-29', day: 29 });
+    expect(dates('2028-02-01')[0][0]).toBe('2028-01-31');
+    expect(dates('2028-02-01').at(-1)!.at(-1)).toBe('2028-03-05');
+  });
+
+  it('crosses a year boundary in both directions', () => {
+    const january = monthGrid('2027-01-10');
+    expect(january[0].map((d) => d.date)).toEqual(['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']);
+    expect(january[0].map((d) => d.inMonth)).toEqual([false, false, false, false, true, true, true]);
+    expect(january.flat().filter((d) => d.inMonth)).toHaveLength(31);
+    const december = monthGrid('2027-12-01').flat();
+    expect(december.at(-1)).toMatchObject({ date: '2028-01-02', inMonth: false, day: 2 });
+  });
+
+  it('has the right number of days for every month of a leap and a common year', () => {
+    const lengths = (year: number) => Array.from({ length: 12 }, (_, m) => inMonth(`${year}-${String(m + 1).padStart(2, '0')}-01`).length);
+    expect(lengths(2027)).toEqual([31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]);
+    expect(lengths(2028)).toEqual([31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]);
+  });
+
+  it('gives the same grid whatever day of the month it is asked for', () => {
+    expect(monthGrid('2026-11-30')).toEqual(monthGrid('2026-11-01'));
+  });
+
+  it.each([
+    ['Pacific/Kiritimati', -840],
+    ['Pacific/Pago_Pago', 660],
+    ['Asia/Singapore', -480],
+    ['America/New_York', 300],
+  ])('does not shift days in the %s time zone', (zone, minutesBehindUtc) => {
+    vi.stubEnv('TZ', zone);
+    // The device really is in that zone for this test.
+    expect(new Date(2026, 10, 17, 12).getTimezoneOffset()).toBe(minutesBehindUtc);
+    expect(weekdayIndex('2026-11-17')).toBe(1);
+    expect(formatLongDate('2026-11-17')).toBe('Tuesday 17 November');
+    expect(monthGrid('2026-11-01')[0][6]).toMatchObject({ date: '2026-11-01', day: 1, inMonth: true });
+    const days = climbsByDay([use('2026-11-17', 'bm', 'pw')]);
+    expect([...days.keys()]).toEqual(['2026-11-17']);
+    expect(lastClimbed([use('2026-11-17', 'bm', 'pw')], '2026-12-03')[0].daysAgo).toBe(16);
+  });
+});
+
+describe('climbsByDay', () => {
+  it('groups uses by day, then by gym and outlet', () => {
+    const days = climbsByDay([
+      use('2026-11-17', 'bm', 'pw', 4, 'bugis'),
+      use('2026-11-15', 'climba', 'cs'),
+      use('2026-11-17', 'climba', 'cs', 2),
+      use('2026-11-17', 'bm', 'cs', 1, 'downtown'),
+    ]);
+    expect([...days.keys()].sort()).toEqual(['2026-11-15', '2026-11-17']);
+    expect(days.get('2026-11-17')).toEqual([
+      { date: '2026-11-17', gymId: 'bm', outletId: 'bugis', climbers: [{ memberId: 'pw', passes: 4 }], passes: 4, useIds: ['u1'] },
+      { date: '2026-11-17', gymId: 'climba', outletId: null, climbers: [{ memberId: 'cs', passes: 2 }], passes: 2, useIds: ['u3'] },
+      { date: '2026-11-17', gymId: 'bm', outletId: 'downtown', climbers: [{ memberId: 'cs', passes: 1 }], passes: 1, useIds: ['u4'] },
+    ]);
+    expect(days.get('2026-11-16')).toBeUndefined();
+  });
+
+  it('lists several people at one gym, adding up the passes of someone logged twice', () => {
+    const [climb] = climbsByDay([
+      use('2026-11-17', 'bm', 'pw', 2),
+      use('2026-11-17', 'bm', 'cs', 1),
+      use('2026-11-17', 'bm', 'pw', 1),
+    ]).get('2026-11-17')!;
+    expect(climb.climbers).toEqual([
+      { memberId: 'pw', passes: 3 },
+      { memberId: 'cs', passes: 1 },
+    ]);
+    expect(climb.passes).toBe(4);
+    expect(climb.useIds).toEqual(['u1', 'u2', 'u3']);
+  });
+
+  it('counts a use by someone outside the group, kept apart from members', () => {
+    const [climb] = climbsByDay([use('2026-11-17', 'bm', null, 2), use('2026-11-17', 'bm', 'pw')]).get('2026-11-17')!;
+    expect(climb.climbers).toEqual([
+      { memberId: null, passes: 2 },
+      { memberId: 'pw', passes: 1 },
+    ]);
+  });
+
+  it('treats "no outlet" as its own place, apart from a named outlet', () => {
+    const climbs = climbsByDay([use('2026-11-17', 'bm', 'pw', 1, null), use('2026-11-17', 'bm', 'pw', 1, 'bugis')]).get('2026-11-17')!;
+    expect(climbs.map((c) => c.outletId)).toEqual([null, 'bugis']);
+    expect(gymsClimbed(climbs)).toEqual(['bm']);
+  });
+
+  it('orders by when entries were logged, not by the order rows arrive in', () => {
+    const first = use('2026-11-17', 'bm', 'pw');
+    const second = use('2026-11-17', 'climba', 'pw');
+    expect(gymsClimbed(climbsByDay([second, first]).get('2026-11-17'))).toEqual(['bm', 'climba']);
+  });
+
+  it('has nothing for no uses', () => {
+    expect(climbsByDay([]).size).toBe(0);
+    expect(gymsClimbed(undefined)).toEqual([]);
+  });
+});
+
+describe('the member filter', () => {
+  const uses = [use('2026-11-17', 'bm', 'pw'), use('2026-11-17', 'climba', 'cs'), use('2026-11-15', 'bp', null), use('2026-11-13', 'bm', 'cs')];
+
+  it('keeps every use, outside climbers included, for Everyone', () => {
+    expect(usesClimbedBy(uses, EVERYONE)).toEqual(uses);
+  });
+
+  it('keeps only the days and gyms that member climbed', () => {
+    const days = climbsByDay(usesClimbedBy(uses, 'cs'));
+    expect([...days.keys()].sort()).toEqual(['2026-11-13', '2026-11-17']);
+    expect(gymsClimbed(days.get('2026-11-17'))).toEqual(['climba']);
+    expect(lastClimbed(usesClimbedBy(uses, 'cs'), '2026-12-03').map((l) => l.gymId)).toEqual(['climba', 'bm']);
+  });
+
+  it('goes by who climbed, not whose pass it was', () => {
+    const lent = { ...use('2026-11-17', 'bm', 'cs'), owner_id: 'pw' };
+    expect(usesClimbedBy([lent], 'pw')).toEqual([]);
+    expect(usesClimbedBy([lent], 'cs')).toEqual([lent]);
+  });
+
+  it('leaves nothing for a member who never climbed', () => {
+    expect(usesClimbedBy(uses, 'nobody')).toEqual([]);
+  });
+});
+
+describe('dots under a day', () => {
+  it('shows every gym when they fit', () => {
+    expect(dotsFor([])).toEqual({ shown: [], more: 0 });
+    expect(dotsFor(['a'])).toEqual({ shown: ['a'], more: 0 });
+    expect(dotsFor(['a', 'b', 'c'])).toEqual({ shown: ['a', 'b', 'c'], more: 0 });
+  });
+
+  it('shows the first two and "+N" when there are more than three', () => {
+    expect(dotsFor(['a', 'b', 'c', 'd'])).toEqual({ shown: ['a', 'b'], more: 2 });
+    expect(dotsFor(['a', 'b', 'c', 'd', 'e', 'f'])).toEqual({ shown: ['a', 'b'], more: 4 });
+    expect(dotsFor(['a', 'b'], 1)).toEqual({ shown: ['a'], more: 1 });
+  });
+});
+
+describe('dayLabel', () => {
+  it('says the date and what happened', () => {
+    expect(dayLabel('2026-11-17', ['BM'], '2026-12-03')).toBe('Tuesday 17 November, climbed at BM');
+    expect(dayLabel('2026-11-17', ['BM', 'Climba'], '2026-12-03')).toBe('Tuesday 17 November, climbed at BM and Climba');
+    expect(dayLabel('2026-11-17', ['BM', 'Climba', 'BP'], '2026-12-03')).toBe('Tuesday 17 November, climbed at BM, Climba and BP');
+    expect(dayLabel('2026-11-18', [], '2026-12-03')).toBe('Wednesday 18 November, no climbing logged');
+  });
+
+  it('says which day is today', () => {
+    expect(dayLabel('2026-12-03', [], '2026-12-03')).toBe('Thursday 3 December, today, no climbing logged');
+    expect(dayLabel('2026-12-03', ['BM'], '2026-12-03')).toBe('Thursday 3 December, today, climbed at BM');
+  });
+});
+
+describe('defaultSelectedDay', () => {
+  const climbed = ['2026-11-04', '2026-11-17', '2026-11-13', '2026-10-21', '2026-12-01'];
+
+  it('is today in the current month, climbed or not', () => {
+    expect(defaultSelectedDay('2026-12-01', '2026-12-03', climbed)).toBe('2026-12-03');
+    expect(defaultSelectedDay('2026-12-01', '2026-12-03', [])).toBe('2026-12-03');
+  });
+
+  it('is the latest climbed day of another month', () => {
+    expect(defaultSelectedDay('2026-11-01', '2026-12-03', climbed)).toBe('2026-11-17');
+    expect(defaultSelectedDay('2026-10-01', '2026-12-03', climbed)).toBe('2026-10-21');
+  });
+
+  it('is nothing in another month with no climbing', () => {
+    expect(defaultSelectedDay('2026-09-01', '2026-12-03', climbed)).toBeNull();
+    expect(defaultSelectedDay('2027-11-01', '2026-12-03', climbed)).toBeNull();
+  });
+});
+
+describe('lastClimbed', () => {
+  const today = '2026-12-03';
+
+  it('gives each gym its latest day, most recent first, with whole days since', () => {
+    const uses = [
+      use('2026-10-17', 'bplus', 'pw'),
+      use('2026-11-04', 'bm', 'pw'),
+      use('2026-11-17', 'bm', 'pw'),
+      use('2026-11-13', 'bm', 'cs'),
+      use('2026-10-21', 'bp', 'cs'),
+      use('2026-11-15', 'climba', null),
+    ];
+    expect(lastClimbed(uses, today)).toEqual([
+      { gymId: 'bm', date: '2026-11-17', daysAgo: 16 },
+      { gymId: 'climba', date: '2026-11-15', daysAgo: 18 },
+      { gymId: 'bp', date: '2026-10-21', daysAgo: 43 },
+      { gymId: 'bplus', date: '2026-10-17', daysAgo: 47 },
+    ]);
+  });
+
+  it('counts today as 0 and yesterday as 1, across a month and a year end', () => {
+    expect(lastClimbed([use(today, 'bm', 'pw')], today)[0].daysAgo).toBe(0);
+    expect(lastClimbed([use('2026-11-30', 'bm', 'pw')], '2026-12-01')[0].daysAgo).toBe(1);
+    expect(lastClimbed([use('2026-12-31', 'bm', 'pw')], '2027-01-01')[0].daysAgo).toBe(1);
+    expect(lastClimbed([use('2028-02-28', 'bm', 'pw')], '2028-03-01')[0].daysAgo).toBe(2);
+    expect(lastClimbed([use('2025-12-03', 'bm', 'pw')], today)[0].daysAgo).toBe(365);
+  });
+
+  it('leaves out gyms never climbed and uses dated after today', () => {
+    expect(lastClimbed([], today)).toEqual([]);
+    expect(lastClimbed([use('2026-12-04', 'bm', 'pw')], today)).toEqual([]);
+    expect(lastClimbed([use('2026-12-04', 'bm', 'pw'), use('2026-12-01', 'bm', 'pw')], today)).toEqual([{ gymId: 'bm', date: '2026-12-01', daysAgo: 2 }]);
+  });
+
+  it('keeps gyms climbed on the same day in the order they were logged', () => {
+    expect(lastClimbed([use(today, 'climba', 'pw'), use(today, 'bm', 'pw')], today).map((l) => l.gymId)).toEqual(['climba', 'bm']);
+  });
+
+  it('words how long ago it was', () => {
+    expect(agoLabel(0)).toBe('today');
+    expect(agoLabel(1)).toBe('yesterday');
+    expect(agoLabel(2)).toBe('2 days ago');
+    expect(agoLabel(16)).toBe('16 days ago');
+    expect(lastClimbedLabel({ gymId: 'bm', date: '2026-11-17', daysAgo: 16 }, today)).toBe('17 Nov · 16 days ago');
+    expect(lastClimbedLabel({ gymId: 'bm', date: today, daysAgo: 0 }, today)).toBe('3 Dec · today');
+    expect(lastClimbedLabel({ gymId: 'bm', date: '2026-12-02', daysAgo: 1 }, today)).toBe('2 Dec · yesterday');
+    expect(lastClimbedLabel({ gymId: 'bm', date: '2025-12-03', daysAgo: 365 }, today)).toBe('3 Dec 2025 · 365 days ago');
+  });
+});

@@ -260,7 +260,7 @@ p {
   height: 62px;
   background: var(--card);
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   padding-bottom: env(safe-area-inset-bottom);
   box-sizing: content-box;
 }
@@ -269,7 +269,9 @@ p {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  text-align: center;
+  white-space: nowrap;
+  font-size: 12px;
   font-weight: 500;
   color: var(--muted);
   text-decoration: none;
@@ -999,6 +1001,167 @@ button.row:focus-visible,
   background-image: var(--arrow-on);
   color: var(--on-selected);
   font-weight: 600;
+}
+
+/* ------------------------------------------------------ Plan calendar */
+
+/* "Back to this month", at the end of the filter row. */
+.cal-today-button {
+  margin-left: auto;
+}
+.cal {
+  padding: 8px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.cal-title {
+  font-family: var(--display);
+  font-size: 17px;
+  color: var(--ink);
+}
+.cal-nav {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+.cal-nav:hover,
+.cal-day:hover {
+  background: var(--row-hover);
+}
+.cal-weekdays,
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.cal-weekdays {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: center;
+  text-transform: uppercase;
+}
+/* A day: its number, then a dot per gym climbed. */
+.cal-day {
+  height: 44px;
+  min-width: 0;
+  padding: 3px 0 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+}
+.cal-day:focus-visible {
+  outline-offset: -3px;
+}
+.cal-num {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  line-height: 1;
+}
+/* Days of the neighbouring months. */
+.cal-day-out .cal-num {
+  color: var(--muted);
+}
+.cal-day-today .cal-num {
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: 700;
+}
+.cal-day-selected .cal-num {
+  border-color: var(--selected);
+  background: var(--selected);
+  color: var(--on-selected);
+  font-weight: 700;
+}
+.cal-dots {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.cal-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--gym);
+}
+/* "+2": gyms climbed beyond the dots that fit. */
+.cal-more {
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 8px;
+  color: var(--muted);
+}
+.cal-legend {
+  padding: 0 4px;
+  display: flex;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.cal-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cal-dot-key {
+  background: var(--muted);
+}
+
+/* What was climbed on the chosen day: one card per gym and outlet. */
+.day-card {
+  justify-content: flex-start;
+}
+.day-card .stamp {
+  padding: 3px 7px;
+  font-size: 10px;
+}
+
+/* "Last climbed": gym colour dot, gym, date and how long ago. */
+.last-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.last-row {
+  padding: 9px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.last-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.last-row .sub {
+  white-space: nowrap;
 }
 
 .debt-top {

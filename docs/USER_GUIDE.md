@@ -263,6 +263,36 @@ History, change the currency, and enter the prices again.
 
 History and the CSV export show each amount in its own currency.
 
+## Plan: climbing history
+
+![Plan: a month calendar with a dot for each gym climbed](images/9-plan.png)
+
+The **Plan** tab is a calendar of the days your group climbed. **For now it
+shows past climbing only**, taken from the uses already logged. Planning a
+session ahead of time is coming later; there is nothing to add or join here
+yet.
+
+- Weeks start on Monday. **‹** and **›** move a month back or forward, and
+  **Back to this month** returns to today. Today has a ring round it; the day
+  you have chosen is filled in. The grey days at the start and end belong to
+  the months either side.
+- Under a day there is **one dot per gym climbed that day**, in the gym's
+  colour. If more gyms were climbed than fit, you see the first two and
+  "+2" for the rest. Any logged use counts, including one by someone outside
+  the group. Buying passes does not.
+- **Tap a day** to see it underneath: one card per gym and outlet, marked
+  **CLIMBED**, with who climbed and how many passes they used. Tap a card to
+  open that entry and correct it. If the card covers more than one entry it
+  opens History instead.
+- **Last climbed** lists every gym the group has climbed at, with the date of
+  the most recent visit and how long ago that was, most recent first.
+- The **Everyone** filter at the top narrows all of this to one person: only
+  the days, gyms and visits where that person was the one climbing (whoever's
+  pass it was).
+
+The calendar goes by the date written on each use, so everyone sees a visit
+on the same day wherever they are.
+
 ## History: checking and correcting entries
 
 ![History](images/4-history.png)
@@ -335,3 +365,5 @@ look it up again if everyone loses it.
 - Amounts in different currencies are never converted or added together, and
   a currency can't be changed once prices are recorded in it.
 - You need an internet connection to see or save entries.
+- The Plan calendar shows past climbing only. Planning sessions ahead is
+  coming later.
