@@ -337,7 +337,7 @@ belonging to a session.
 
 Tap a session, on its day or under **Next up**, to open it.
 
-![A session: where and when, who is coming, your answer, and logging uses](images/11-session.png)
+![A session: where and when, who is coming, your answer, logging uses, and the calendar and chat buttons](images/11-session.png)
 
 Under **Your answer**, tap **Going**, **Interested** or **Can't go**. The
 answer is recorded for the name your phone is **Viewing as** (see
@@ -426,6 +426,157 @@ calendar, still as a ring, with a **NOT LOGGED** stamp. It means the app does
 not know whether anyone climbed. Open it and either log a use for each person
 who climbed, or cancel the session if it did not happen.
 
+## Sessions in your own calendar, and in your chat
+
+A session can leave the app in three ways. All of them go one way only, from
+the app to your calendar or chat: nothing you change there comes back.
+
+| You want | Use | Stays up to date? |
+| --- | --- | --- |
+| One session in your phone's calendar | **Add to my calendar** on the session | No, it is a copy |
+| All your sessions in your calendar, always current | Your **calendar feed** in Settings | Yes |
+| To tell the group about a session | **Share to chat** on the session | It is a message with a link |
+
+### Adding one session to your calendar
+
+![A session with Add to my calendar open, showing the two choices, and Share to chat beside it](images/13-session-calendar.png)
+
+1. Open the session and tap **Add to my calendar**.
+2. Choose where it should go:
+   - **Apple Calendar or other (.ics file)** downloads a small calendar file.
+     On an iPhone, a sheet offers to add the event; tap **Add to Calendar**.
+     On a computer, open the downloaded file and your calendar program asks
+     the same. Outlook and most other calendar apps open this file too.
+   - **Google Calendar** opens Google Calendar's new-event page with the
+     title, time, place and who is going filled in. Check it and tap **Save**.
+
+The event has the place as its title, the gym and outlet as its location, and
+the note and who is Going and Interested in its description. If you are only
+Interested, the title ends with "(interested)".
+
+This is a **copy of the session as it is now**. If the time changes or the
+session is cancelled, the copy in your calendar does not change; delete it
+and add it again, or use the calendar feed below, which follows changes.
+
+### Your calendar feed: subscribe once
+
+The calendar feed puts your planned sessions in your own calendar app and
+keeps them current. You set it up once.
+
+![The Calendar feed section in Settings: two subscribe buttons, the link, Copy link and Reset link](images/14-calendar-feed.png)
+
+Open **Settings** and scroll to **Calendar feed** under **This device** (the
+link **See your sessions in your own calendar app** at the bottom of Plan
+goes straight there). The feed belongs to the name your phone is **Viewing
+as**, so check that is you first.
+
+**On an iPhone, iPad or Mac (Apple Calendar)**
+
+1. Tap **Subscribe in Apple Calendar or Outlook**.
+2. The phone asks whether to subscribe to the calendar. Tap **Subscribe**,
+   then **Add**.
+
+If nothing happens, tap **Copy link** instead, then in the Calendar app tap
+**Calendars → Add Calendar → Add Subscription Calendar** and paste the link.
+
+**In Google Calendar (including Android phones)**
+
+1. Tap **Subscribe in Google Calendar**. Google Calendar opens and asks
+   whether to add the calendar. Tap **Add**.
+2. If that does not work on your phone, do it once on a computer: tap **Copy
+   link** in the app and send the link to yourself, open
+   <https://calendar.google.com>, click **+** beside **Other calendars**,
+   choose **From URL**, paste the link and click **Add calendar**.
+
+Google Calendar's phone app cannot add a calendar by link itself, but a
+calendar added on a computer shows on your phone as well. If it does not, open
+the Google Calendar app's **Settings**, tap the calendar's name and turn on
+**Sync**.
+
+**In Outlook**
+
+1. On a computer with Outlook installed, **Subscribe in Apple Calendar or
+   Outlook** usually opens Outlook and asks to add the calendar.
+2. Otherwise tap **Copy link**, open Outlook on the web
+   (<https://outlook.live.com/calendar> or your work address), choose **Add
+   calendar → Subscribe from web**, paste the link, give it a name and click
+   **Import**.
+
+Other calendar apps work the same way: look for "subscribe", "add by URL" or
+"internet calendar" and paste the copied link. The wording in each of these
+apps changes from time to time.
+
+**What the feed contains**
+
+- Only **planned sessions**, and only the ones **you** are marked **Going** or
+  **Interested** for. A session you are Interested in has "(interested)" after
+  its name, for example "Boulder Hall · East (interested)".
+- Sessions you answered **Can't go** to, and sessions you have not answered,
+  are not in it. Answer Going or Interested and the session appears; change
+  your answer or cancel the session and it disappears.
+- Past climbing from logged uses is not in it, and neither are passes or
+  money.
+- A session with a time shows at the right moment whatever time zone your
+  calendar is set to (see [Times and time zones](#times-and-time-zones)). A
+  session with a start time but no end time is shown as two hours long. A
+  session with just the day is an all-day event.
+- The calendar is called "Pass tracker:" followed by your group's name.
+
+**How soon changes show up**
+
+The feed itself is always current, but **your calendar app decides when to
+look at it again**, and the app cannot hurry it. Apple Calendar usually checks
+within the hour (on a Mac you can choose how often). **Google Calendar can
+take several hours, sometimes most of a day.** Outlook is somewhere in
+between. So a session planned for tonight may not reach your calendar in time:
+the app itself is always right.
+
+**It is one-way.** Moving or deleting the event in your calendar changes
+nothing in the app, and your change is undone the next time the calendar
+refreshes. Change the session in the app instead.
+
+**Who can see it, and resetting the link**
+
+The feed link is yours and is **not** the group link. Anyone who has it can
+see your planned sessions (where, when, the note, and the names of who is
+Going and Interested) and nothing else. It cannot open the group or change
+anything. Each person has their own link.
+
+If the link has gone somewhere it should not, tap **Reset link** and confirm.
+You get a new link, and **the old one stops working straight away**: calendars
+subscribed to the old link stop updating and keep whatever they last had.
+Remove the old calendar from your calendar app and subscribe again with the
+new link.
+
+If someone is deactivated in Settings, their feed stops working until they
+are reactivated.
+
+### Sharing a session to a chat
+
+On the session, tap **Share to chat**.
+
+- On a phone, the usual share sheet opens: pick WhatsApp, Telegram, Messages
+  or any other app, then the chat.
+- On a computer or a browser without a share sheet, the message is **copied**
+  instead and the app says so. Paste it into your chat.
+
+The message names the place, the day and time with its time zone, who is
+Going and Interested, and the note, followed by a **link that opens the
+session in the app**. For example:
+
+```
+Climbing: Boulder Hall · East
+Saturday 12 December 2026, 7:00 pm to 9:30 pm (Singapore time)
+Going: Ana, Ben
+https://…/g/…/plan/session/…
+```
+
+**The link contains the group link.** Anyone who has it can open the whole
+group and change it, exactly as with the link in Settings (see
+[the link is the key](#before-you-start-the-link-is-the-key)). Send it only
+to chats where everyone belongs to the group. The calendar feed link is the
+safe one to put into a calendar service; this one is not.
+
 ## History: checking and correcting entries
 
 ![History](images/4-history.png)
@@ -485,6 +636,10 @@ purchase.
   **Dark**. System follows your phone or computer's own light/dark setting and
   is the default. The choice is remembered on that device only, so everyone in
   the group can pick their own.
+- **Calendar feed** (under **This device**): the link that puts your planned
+  sessions in your own calendar app, for the name the device is Viewing as,
+  with **Copy link** and **Reset link**. See
+  [Your calendar feed](#your-calendar-feed-subscribe-once).
 - **Export everything as CSV**: downloads all purchases, uses and repayments
   as one file you can open in a spreadsheet, for your own backup.
 
@@ -510,7 +665,12 @@ it on. If that is not where the group climbs, change it in Settings.
 - You need an internet connection to see or save entries.
 - There are no notifications or reminders: nobody is told when a session is
   planned, changed or cancelled, or when someone answers. Tell the group in
-  your usual chat.
-- A session can't be added to your phone's calendar from the app yet.
+  your usual chat (**Share to chat** on the session helps). Your calendar app
+  may remind you about events from the feed if you set it to.
+- Calendars are one-way: nothing you change in your calendar app comes back
+  to the app.
+- A subscribed calendar only updates when your calendar app decides to look
+  again, which can take several hours in Google Calendar.
+- The calendar feed has planned sessions only, not past climbing.
 - A session can't run past midnight: the end time has to be later on the same
   day as the start.

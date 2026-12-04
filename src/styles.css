@@ -1316,6 +1316,13 @@ button.row:focus-visible,
   font-weight: 700;
 }
 
+/* Session: the two ways to add it to a calendar, under "Add to my calendar". */
+.calendar-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .session-actions {
   display: flex;
   justify-content: space-between;

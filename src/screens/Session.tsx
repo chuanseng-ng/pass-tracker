@@ -3,7 +3,10 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { SessionTime, StatusStamp, sessionColor } from '../components/SessionParts';
 import { HeaderLink, Note, Screen, Stamp, friendlyError } from '../components/ui';
 import { balanceFor, type AttendanceStatus } from '../core/ledger';
+import { CALENDAR_FEED_ID } from '../components/CalendarFeed';
 import { EVERYONE, buildPlan } from '../lib/calendar';
+import { eventFileName, googleEventLink, shareAsText, shareMessage } from '../lib/calendarLinks';
+import { buildCalendar, placeNames, type CalendarEvent } from '../lib/ical';
 import { formatLongDateYear, plural } from '../lib/dates';
 import { describeSessionTime } from '../lib/timezones';
 import { useGroup } from '../state/GroupContext';
@@ -16,12 +19,15 @@ const ANSWERS: { status: AttendanceStatus; label: string }[] = [
 
 /** One planned session: where and when, who is coming, the viewer's answer, and logging uses for it. */
 export function SessionScreen() {
-  const { token, data, ledger, today, viewer, mutate, memberName, gymName, gymColor, deviceZone, sessionZone, sessionPlace } = useGroup();
+  const { token, data, ledger, today, viewer, mutate, memberName, gymName, outletName, gymColor, deviceZone, sessionZone, sessionPlace } =
+    useGroup();
   const { id } = useParams();
   const navigate = useNavigate();
   const base = `/g/${token}`;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const [shared, setShared] = useState<'copied' | 'failed' | null>(null);
 
   const plan = useMemo(
     () => buildPlan({ uses: data.uses, sessions: data.sessions, attendees: data.session_attendees, today, memberId: EVERYONE }),
@@ -64,6 +70,66 @@ export function SessionScreen() {
       climber: memberId,
       owner: memberId,
     }).toString();
+
+  // The session as a calendar event and as a chat message, for the viewer.
+  const names = placeNames(gymId === null ? null : gymName(gymId), outletName(session.outlet_id), session.place_name);
+  const zone = sessionZone(session);
+  const goingNames = entry.going.map(memberName);
+  const interestedNames = entry.interested.map(memberName);
+  const calendarEvent: CalendarEvent = {
+    id: session.id,
+    ...names,
+    zone,
+    date: session.session_date,
+    start: session.start_time,
+    end: session.end_time,
+    note: session.note,
+    going: goingNames,
+    interested: interestedNames,
+    interestedOnly: mine === 'interested',
+  };
+
+  function downloadEvent() {
+    const blob = new Blob([buildCalendar([calendarEvent], { now: Date.now() })], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = eventFileName(calendarEvent);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  async function share() {
+    const message = shareMessage({
+      place: names.place,
+      date: session!.session_date,
+      start: session!.start_time,
+      end: session!.end_time,
+      zone,
+      going: goingNames,
+      interested: interestedNames,
+      note: session!.note,
+      url: `${window.location.origin}${base}/plan/session/${session!.id}`,
+    });
+    setShared(null);
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share(message);
+        return;
+      } catch (e) {
+        // Closing the share sheet is not a failure. Anything else falls back to copying.
+        if (e instanceof DOMException && e.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(shareAsText(message));
+      setShared('copied');
+    } catch {
+      setShared('failed');
+    }
+  }
 
   async function answer(status: AttendanceStatus) {
     if (!viewer || busy) return;
@@ -202,6 +268,35 @@ export function SessionScreen() {
           <p className="hint">Log use opens Log a use filled in for that person and this session. Check whose pass it was, then save.</p>
         </section>
       )}
+
+      <section className="card card-pad" aria-labelledby="session-out">
+        <h2 id="session-out">Calendar and chat</h2>
+        <div className="inline-actions">
+          <button type="button" className="btn btn-outline" aria-expanded={choosing} aria-controls="session-calendars" onClick={() => setChoosing(!choosing)}>
+            Add to my calendar
+          </button>
+          <button type="button" className="btn btn-outline" onClick={share}>
+            Share to chat
+          </button>
+        </div>
+        {choosing && (
+          <div className="calendar-choices" id="session-calendars" role="group" aria-label="Add to my calendar">
+            <button type="button" className="btn btn-plain" onClick={downloadEvent}>
+              Apple Calendar or other (.ics file)
+            </button>
+            <a className="btn btn-plain" href={googleEventLink(calendarEvent)} target="_blank" rel="noopener noreferrer">
+              Google Calendar
+            </a>
+            <p className="hint">
+              This adds the session as it is now. Later changes do not follow; for a calendar that stays up to date, use the{' '}
+              <Link to={`${base}/settings#${CALENDAR_FEED_ID}`}>calendar feed</Link>.
+            </p>
+          </div>
+        )}
+        {shared === 'copied' && <Note>Details and link copied. Paste them into your chat.</Note>}
+        {shared === 'failed' && <Note tone="warning">Couldn’t share or copy from this browser. Copy the page address instead.</Note>}
+        <p className="hint">Share to chat sends a link to this session. Anyone with the link can open and change the whole group.</p>
+      </section>
 
       {error && <Note tone="warning">{error}</Note>}
 

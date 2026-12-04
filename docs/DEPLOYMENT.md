@@ -3,7 +3,9 @@
 The app has two parts to put online:
 
 - **The database**: a Supabase project (free plan is enough).
-- **The website**: static files on Cloudflare (free plan is enough).
+- **The website**: static files on Cloudflare, plus one small Worker that
+  serves the personal calendar feeds (free plan is enough). Both are
+  published together by the same command.
 
 Plus one optional extra: a scheduled job on GitHub that stops Supabase pausing
 the project when nobody uses it for a while.
@@ -65,13 +67,35 @@ enable the Data API for the `public` schema under **Project Settings → API**.
 The repository already has the host configuration:
 
 - `wrangler.jsonc` publishes `dist/` and serves `index.html` for unknown
-  paths, which group links (`/g/<token>`) need.
+  paths, which group links (`/g/<token>`) need. It also publishes the Worker
+  in `worker/`, which answers `/feed/<key>.ics` (a member's calendar feed) and
+  nothing else; every other address is served from `dist/` without running
+  it.
 - `public/_headers` sets caching and basic security headers.
 - `.nvmrc` pins Node 22 for hosted builds.
 
 Create a free account at <https://dash.cloudflare.com>, then use **one** of
 the two ways below. The Supabase values are baked in **at build time**, so
 they must be set wherever `npm run build` runs.
+
+**The Worker needs no settings of its own.** It has to reach Supabase too, so
+`npm run build` also writes the same two values to `dist/feed-config.json`,
+and the Worker reads them from there. There are no Worker variables or secrets
+to add in the Cloudflare dashboard, and the steps below are the same as they
+were before the calendar feed existed. (Both values are public: they are
+already inside the website's JavaScript.)
+
+<details>
+<summary>Optional: giving the Worker its own values</summary>
+
+If the Worker variables `SUPABASE_URL` and `SUPABASE_ANON_KEY` are **both**
+set (Cloudflare dashboard: the Worker → **Settings → Variables and Secrets**,
+or a `vars` block in `wrangler.jsonc`), the Worker uses them instead of
+`dist/feed-config.json`. You only need this if the feed should read from a
+different Supabase project than the one the site was built for. Never put the
+`service_role` key there.
+
+</details>
 
 ### Option A: deploy from your own machine (simplest)
 
@@ -95,9 +119,16 @@ they must be set wherever `npm run build` runs.
 
    The first run opens a browser to sign in to Cloudflare. When it finishes it
    prints the site address, like `https://pass-tracker.<your-subdomain>.workers.dev`.
+   The output now also lists a binding called `ASSETS`; that is the Worker's
+   access to the static files and is expected.
 
 To release a new version later, pull the latest code and run the same two
 commands.
+
+**What the calendar feed changes here: nothing.** The same file and the same
+two commands publish the site and the Worker. Always run `npm run build`
+before `npx wrangler deploy`, as before: the Worker reads its Supabase values
+from the build.
 
 ### Option B: deploy automatically on every push to `main`
 
@@ -111,13 +142,26 @@ commands.
 4. Save and deploy. Every push to `main` now rebuilds and publishes.
 
 If a build variable is missing, the build still succeeds but the site shows
-"no backend is configured".
+"no backend is configured", and calendar feed addresses answer "The calendar
+feed is not set up on this site" (status 503).
+
+**What the calendar feed changes here: nothing.** The build command, the
+deploy command and the two build variables stay as they are. Do not add the
+Supabase values as Worker variables or secrets; the build variables are
+enough. An existing project picks the Worker up on its next push to `main`.
 
 ### Another host
 
-Any static host works. It needs: build command `npm run build`, publish folder
-`dist`, the two `VITE_` variables at build time, HTTPS, and a single-page-app
-fallback so every unknown path serves `index.html`.
+Any static host works for the app itself. It needs: build command
+`npm run build`, publish folder `dist`, the two `VITE_` variables at build
+time, HTTPS, and a single-page-app fallback so every unknown path serves
+`index.html`.
+
+The **calendar feed** is the one part that is not static: on a host with no
+Worker the feed links in Settings lead nowhere. Everything else, including
+"Add to my calendar" and "Share to chat", still works. To have the feed on
+another host you would need to run `worker/feed.ts` (a standard
+`Request` → `Response` handler) in that host's own functions.
 
 ## 5. Check the live site
 
@@ -126,9 +170,35 @@ fallback so every unknown path serves `index.html`.
    group. A "not found" page here means the single-page-app fallback is not
    working.
 3. Open the group link on a phone and add it to the home screen.
+4. Check the calendar feed:
+   1. In the group, pick your name, open **Plan**, and plan a session (you are
+      marked Going).
+   2. Open **Settings**, scroll to **Calendar feed** and tap **Copy link**.
+   3. Open the copied link in a browser, or fetch it:
+
+      ```sh
+      curl -i "https://<your site>/feed/<feed key>.ics"
+      ```
+
+      It should answer `200` with `content-type: text/calendar; charset=utf-8`
+      and text that starts with `BEGIN:VCALENDAR` and contains a `SUMMARY:`
+      line with the session's place.
+   4. Change one character of the key and fetch again: it should answer `404`.
+
+   | The feed answers | Meaning |
+   | --- | --- |
+   | The app's page (HTML) instead of calendar text | The Worker is not deployed: `wrangler.jsonc` was changed, or the site is on a host without it. |
+   | `503` "not set up on this site" | The build had no `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`. Set them and build again. |
+   | `502` "could not be read just now" | The Worker could not reach Supabase, or the calendar migration is missing: run `npx supabase db push`. A paused Supabase project also shows this (step 7). |
+   | `404` for a link copied a moment ago | The link was reset, or that member was deactivated. Copy it again from Settings. |
+
+   Settings showing a warning instead of a link in **Calendar feed** also
+   means the database is missing the latest migration.
 
 The group link is the only protection until logins are added: anyone who has
-it can read and change that group's data. Share it privately.
+it can read and change that group's data. Share it privately. A calendar feed
+link is different: it is a separate key per member that can only read that
+member's planned sessions, so it is safe to paste into a calendar service.
 
 ## 6. Bring in the old spreadsheet (optional, once)
 
@@ -191,10 +261,11 @@ Things to know:
 ## Automatic checks before a release
 
 Every push to `main` and every pull request runs the **CI** workflow on
-GitHub (`.github/workflows/ci.yml`): typecheck, lint, the unit tests, a
-production build, and the database checks against a throwaway PostgreSQL with
-every migration applied. It needs no secrets and never touches your Supabase
-project. The result shows as the CI badge at the top of the README and under
+GitHub (`.github/workflows/ci.yml`): typecheck, lint, the unit tests (the app
+and the calendar feed Worker), a production build, a dry run of the Worker
+bundle (`wrangler deploy --dry-run`, which uploads nothing), and the database
+checks against a throwaway PostgreSQL with every migration applied. It needs
+no secrets and never touches your Supabase project or your Cloudflare account. The result shows as the CI badge at the top of the README and under
 the repository's **Actions** tab.
 
 CI only checks; it does not deploy. A red CI run does not stop Cloudflare's
@@ -206,7 +277,7 @@ merging, or merge through a pull request and wait for the green tick.
 | What changed | What to run |
 | --- | --- |
 | Anything under `supabase/migrations/` | `npx supabase db push` |
-| The app | Option A: `npm run build` then `npx wrangler deploy`. Option B: push to `main`. |
+| The app, or the Worker (`worker/`, `wrangler.jsonc`) | Option A: `npm run build` then `npx wrangler deploy`. Option B: push to `main`. |
 
 When a release changes both, **update the database first**, then the app. New
 versions of the app may send things an older database does not accept, while
@@ -214,3 +285,15 @@ database changes are written so that the previous version of the app keeps
 working. With Option B the app is published as soon as the change reaches
 `main`, so run `npx supabase db push` from the branch before merging it, or
 straight after.
+
+### Updating a site that was deployed before the calendar feed
+
+1. `npx supabase db push` (applies `20261205000000_calendar_feed.sql`).
+2. Deploy the app the way you already do (the table above). Nothing else:
+   no new variables, no new commands, no dashboard changes. The site turns
+   from "static files only" into "static files plus a Worker" by itself,
+   because `wrangler.jsonc` now names the Worker.
+3. Check the feed as in step 5.
+
+Until step 1 is done the rest of the app works as before, and **Calendar
+feed** in Settings shows a warning instead of a link.

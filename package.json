@@ -15,7 +15,9 @@
     "dev:rpc": "tsx scripts/dev-rpc-server.ts",
     "e2e": "node e2e/walkthrough.mjs",
     "e2e:currencies": "node e2e/two-currencies.mjs",
-    "e2e:sessions": "node e2e/sessions.mjs"
+    "e2e:sessions": "node e2e/sessions.mjs",
+    "e2e:calendar": "node e2e/calendar-links.mjs",
+    "e2e:feed": "node e2e/calendar-feed.mjs"
   },
   "repository": {
     "type": "git",
@@ -47,6 +49,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "exceljs": "^4.4.0",
     "globals": "^17.14.0",
+    "ical.js": "^2.2.1",
     "jsdom": "^31.0.1",
     "pg": "^8.23.1",
     "supabase": "^3.3.0",

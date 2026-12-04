@@ -117,5 +117,10 @@ export function createRpcAdapter(rpc: RpcCaller): DataApi {
     setAttendance: async (token, sessionId, memberId, status) => {
       await rpc('set_session_attendance', { p_token: token, p_session_id: sessionId, p_member_id: memberId, p_status: status });
     },
+
+    getFeedKey: async (token, memberId) =>
+      (await call<{ feed_key: string }>('get_calendar_feed_key', { p_token: token, p_member_id: memberId })).feed_key,
+    resetFeedKey: async (token, memberId) =>
+      (await call<{ feed_key: string }>('reset_calendar_feed_key', { p_token: token, p_member_id: memberId })).feed_key,
   };
 }

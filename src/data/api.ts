@@ -63,6 +63,16 @@ export interface DataApi {
   deleteSession(token: string, id: string): Promise<void>;
   /** Sets one member's answer for a session; null clears it ("no answer yet"). */
   setAttendance(token: string, sessionId: string, memberId: string, status: AttendanceStatus | null): Promise<void>;
+
+  /**
+   * The key of a member's personal calendar feed, created the first time it
+   * is asked for. The feed's address ends in it (src/lib/calendarLinks.ts).
+   * The key only reads that member's planned sessions; it is not the group
+   * link and opens nothing else.
+   */
+  getFeedKey(token: string, memberId: string): Promise<string>;
+  /** Replaces the member's feed key and returns the new one. The old address stops working. */
+  resetFeedKey(token: string, memberId: string): Promise<string>;
 }
 
 export interface SessionInput {

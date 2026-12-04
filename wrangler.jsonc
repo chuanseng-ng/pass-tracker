@@ -1,11 +1,20 @@
-// Cloudflare Workers static hosting. See docs/DEPLOYMENT.md.
-// `npm run build` writes the site to dist/; `npx wrangler deploy` publishes it.
+// Cloudflare Workers hosting: static files plus one small Worker.
+// See docs/DEPLOYMENT.md.
+// `npm run build` writes the site to dist/; `npx wrangler deploy` publishes it
+// together with the Worker.
 {
   "name": "pass-tracker",
   "compatibility_date": "2026-11-01",
+  // The Worker serves the calendar feeds (/feed/<key>.ics) and nothing else.
+  "main": "worker/index.ts",
   "assets": {
     "directory": "./dist",
+    // Lets the Worker read dist/feed-config.json and hand other requests back.
+    "binding": "ASSETS",
     // Group links look like /g/<token>; serve index.html for any unknown path.
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    // Everything is served from the static files without running the Worker,
+    // except the feeds.
+    "run_worker_first": ["/feed/*"]
   }
 }

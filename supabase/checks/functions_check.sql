@@ -968,7 +968,220 @@ select pg_temp.expect_error(
 select pg_temp.expect_error(
   $$select app_private.session_json(null)$$, 'anon cannot call the private session helper');
 
+-- 7h. Calendar feeds. Group F: Hal, Ivy and Jon, Feed Wall (outlet East) and
+-- Tokyo Feed Wall (in Tokyo time). Group G has its own Hal and one session.
+insert into t select 'tok_f',
+  public.create_group('Feed group F', array['Hal', 'Ivy', 'Jon'], 'SGD', 'Asia/Singapore') ->> 'share_token';
+insert into t select 'tok_g', public.create_group('Feed group G', array['Hal']) ->> 'share_token';
+insert into t
+select lower(m ->> 'name'), m ->> 'id' from json_array_elements(public.get_group_data(pg_temp.v('tok_f')) -> 'members') m;
+insert into t
+select 'hal_g', m ->> 'id' from json_array_elements(public.get_group_data(pg_temp.v('tok_g')) -> 'members') m;
+insert into t select 'gym_f', public.save_gym(pg_temp.v('tok_f'), null, 'Feed Wall', null) ->> 'id';
+insert into t select 'outlet_f', public.save_outlet(pg_temp.v('tok_f'), null, pg_temp.v('gym_f')::uuid, 'East') ->> 'id';
+insert into t select 'gym_f_tokyo',
+  public.save_gym(pg_temp.v('tok_f'), null, 'Tokyo Feed Wall', null, null, null, 'Asia/Tokyo') ->> 'id';
+
+-- Hal plans a timed session (Going); Ivy is interested, Jon cannot go.
+insert into t select 'f_timed', public.save_session(
+  pg_temp.v('tok_f'), null, pg_temp.v('gym_f')::uuid, pg_temp.v('outlet_f')::uuid, null, null,
+  date '2030-05-04', '19:00', '21:00', 'Bring chalk', pg_temp.v('hal')::uuid) ->> 'id';
+select public.set_session_attendance(pg_temp.v('tok_f'), pg_temp.v('f_timed')::uuid, pg_temp.v('ivy')::uuid, 'interested');
+select public.set_session_attendance(pg_temp.v('tok_f'), pg_temp.v('f_timed')::uuid, pg_temp.v('jon')::uuid, 'declined');
+-- Ivy plans a day-only trip to a one-time place in Paris time; Hal is interested.
+insert into t select 'f_day', public.save_session(
+  pg_temp.v('tok_f'), null, null, null, 'Crag trip', 'Europe/Paris',
+  date '2030-05-05', null, null, null, pg_temp.v('ivy')::uuid) ->> 'id';
+select public.set_session_attendance(pg_temp.v('tok_f'), pg_temp.v('f_day')::uuid, pg_temp.v('hal')::uuid, 'interested');
+-- Hal plans a session in Tokyo with no end time.
+insert into t select 'f_tokyo', public.save_session(
+  pg_temp.v('tok_f'), null, pg_temp.v('gym_f_tokyo')::uuid, null, null, null,
+  date '2030-05-06', '10:00', null, null, pg_temp.v('hal')::uuid) ->> 'id';
+-- Ivy plans two more: Hal cannot go to one and has not answered the other.
+insert into t select 'f_declined', public.save_session(
+  pg_temp.v('tok_f'), null, pg_temp.v('gym_f')::uuid, null, null, null,
+  date '2030-05-07', '18:00', null, null, pg_temp.v('ivy')::uuid) ->> 'id';
+select public.set_session_attendance(pg_temp.v('tok_f'), pg_temp.v('f_declined')::uuid, pg_temp.v('hal')::uuid, 'declined');
+insert into t select 'f_unanswered', public.save_session(
+  pg_temp.v('tok_f'), null, pg_temp.v('gym_f')::uuid, null, null, null,
+  date '2030-05-08', null, null, null, pg_temp.v('ivy')::uuid) ->> 'id';
+-- The other group's Hal has a session of their own.
+insert into t select 'g_session', public.save_session(
+  pg_temp.v('tok_g'), null, null, null, 'Other group wall', null,
+  date '2030-05-04', '08:00', null, null, pg_temp.v('hal_g')::uuid) ->> 'id';
+
+-- Keys.
+insert into t select 'key_hal',
+  public.get_calendar_feed_key(pg_temp.v('tok_f'), pg_temp.v('hal')::uuid) ->> 'feed_key';
+select pg_temp.check_true(length(pg_temp.v('key_hal')) = 64, 'a feed key is 64 characters');
+select pg_temp.check_true(
+  public.get_calendar_feed_key(pg_temp.v('tok_f'), pg_temp.v('hal')::uuid) ->> 'feed_key' = pg_temp.v('key_hal')
+  and public.get_calendar_feed_key(pg_temp.v('tok_f'), pg_temp.v('hal')::uuid) ->> 'member_id' = pg_temp.v('hal'),
+  'asking for a feed key again returns the same key');
+insert into t select 'key_ivy',
+  public.get_calendar_feed_key(pg_temp.v('tok_f'), pg_temp.v('ivy')::uuid) ->> 'feed_key';
+insert into t select 'key_hal_g',
+  public.get_calendar_feed_key(pg_temp.v('tok_g'), pg_temp.v('hal_g')::uuid) ->> 'feed_key';
+select pg_temp.check_true(
+  (select count(distinct x) = 5
+   from unnest(array[pg_temp.v('key_hal'), pg_temp.v('key_ivy'), pg_temp.v('key_hal_g'),
+                     pg_temp.v('tok_f'), pg_temp.v('tok_g')]) x),
+  'each member has their own feed key, and none is a share token');
+select pg_temp.expect_error(
+  format($$select public.get_calendar_feed_key('wrong-token', %L)$$, pg_temp.v('hal')),
+  'a feed key needs the group link');
+select pg_temp.expect_error(
+  format($$select public.get_calendar_feed_key(%L, %L)$$, pg_temp.v('tok_g'), pg_temp.v('hal')),
+  'a feed key cannot be had for a member of another group');
+select pg_temp.expect_error(
+  format($$select public.reset_calendar_feed_key(%L, %L)$$, pg_temp.v('tok_g'), pg_temp.v('hal')),
+  'a feed key cannot be reset for a member of another group');
+select pg_temp.expect_error(
+  format($$select public.get_calendar_feed_key(%L, %L)$$, pg_temp.v('tok_f'), gen_random_uuid()),
+  'a feed key for a missing member reports it');
+
+-- A feed key opens the feed and nothing else; a share token opens no feed.
+select pg_temp.expect_error(
+  format($$select public.get_group_data(%L)$$, pg_temp.v('key_hal')), 'a feed key is not a group link: no data');
+select pg_temp.expect_error(
+  format($$select public.save_member(%L, null, 'Intruder', true)$$, pg_temp.v('key_hal')),
+  'a feed key is not a group link: no writes');
+select pg_temp.expect_error(
+  format($$select public.get_calendar_feed_key(%L, %L)$$, pg_temp.v('key_hal'), pg_temp.v('hal')),
+  'a feed key cannot be used to ask for a feed key');
+select pg_temp.expect_error(
+  format($$select public.reset_calendar_feed_key(%L, %L)$$, pg_temp.v('key_hal'), pg_temp.v('hal')),
+  'a feed key cannot be used to reset a feed key');
+select pg_temp.check_true(
+  public.get_calendar_feed(pg_temp.v('tok_f')) is null, 'a share token is not a feed key: no feed');
+select pg_temp.check_true(
+  public.get_calendar_feed('no-such-key-no-such-key-no-such-key-no-such-key') is null
+  and public.get_calendar_feed('') is null and public.get_calendar_feed(null) is null
+  and public.get_calendar_feed(repeat('0', 64)) is null,
+  'an unknown, blank or missing feed key returns nothing, with no error');
+select pg_temp.check_true(
+  position(pg_temp.v('key_hal') in public.get_group_data(pg_temp.v('tok_f'))::text) = 0
+  and position('feed_key' in public.get_group_data(pg_temp.v('tok_f'))::text) = 0,
+  'get_group_data does not return feed keys');
+select pg_temp.check_true(
+  position('feed_key' in public.save_member(pg_temp.v('tok_f'), pg_temp.v('jon')::uuid, 'Jon', true)::text) = 0,
+  'save_member does not return a feed key');
+select pg_temp.expect_error(
+  'select calendar_feed_key from public.members', 'anon cannot read the feed key column');
+select pg_temp.expect_error($$select app_private.new_feed_key()$$, 'anon cannot call the private feed key helper');
+
+-- What a feed holds.
+select pg_temp.check_true(
+  (select f -> 'group' ->> 'name' = 'Feed group F' and f -> 'group' ->> 'time_zone' = 'Asia/Singapore'
+     and f -> 'member' ->> 'name' = 'Hal'
+   from public.get_calendar_feed(pg_temp.v('key_hal')) f),
+  'a feed names its group, the group''s time zone and its member');
+select pg_temp.check_true(
+  (select json_agg(s ->> 'id')::text = json_build_array(pg_temp.v('f_timed'), pg_temp.v('f_day'), pg_temp.v('f_tokyo'))::text
+   from json_array_elements(public.get_calendar_feed(pg_temp.v('key_hal')) -> 'sessions') s),
+  'a feed holds exactly the sessions its member is Going or Interested for, in date order');
+select pg_temp.check_true(
+  (select count(*) = 0 from json_array_elements(public.get_calendar_feed(pg_temp.v('key_hal')) -> 'sessions') s
+   where s ->> 'id' in (pg_temp.v('f_declined'), pg_temp.v('f_unanswered'), pg_temp.v('g_session'))),
+  'a declined session, an unanswered one and another group''s are not in the feed');
+select pg_temp.check_true(
+  (select s ->> 'gym_name' = 'Feed Wall' and s ->> 'outlet_name' = 'East' and s ->> 'place_name' is null
+     and s ->> 'time_zone' = 'Asia/Singapore' and s ->> 'session_date' = '2030-05-04'
+     and s ->> 'start_time' = '19:00' and s ->> 'end_time' = '21:00' and s ->> 'note' = 'Bring chalk'
+     and s ->> 'status' = 'going' and (s -> 'going')::text = '["Hal"]' and (s -> 'interested')::text = '["Ivy"]'
+   from json_array_elements(public.get_calendar_feed(pg_temp.v('key_hal')) -> 'sessions') s
+   where s ->> 'id' = pg_temp.v('f_timed')),
+  'a gym session carries its gym, outlet, the group''s zone, times as HH:MM, note, answer and who is coming');
+select pg_temp.check_true(
+  (select s ->> 'gym_name' is null and s ->> 'outlet_name' is null and s ->> 'place_name' = 'Crag trip'
+     and s ->> 'time_zone' = 'Europe/Paris' and s ->> 'start_time' is null and s ->> 'end_time' is null
+     and s ->> 'status' = 'interested' and (s -> 'going')::text = '["Ivy"]' and (s -> 'interested')::text = '["Hal"]'
+   from json_array_elements(public.get_calendar_feed(pg_temp.v('key_hal')) -> 'sessions') s
+   where s ->> 'id' = pg_temp.v('f_day')),
+  'a day-only session at a one-time place carries the place''s own zone, no times, and the Interested answer');
+select pg_temp.check_true(
+  (select s ->> 'gym_name' = 'Tokyo Feed Wall' and s ->> 'time_zone' = 'Asia/Tokyo'
+     and s ->> 'start_time' = '10:00' and s ->> 'end_time' is null and (s -> 'interested')::text = '[]'
+   from json_array_elements(public.get_calendar_feed(pg_temp.v('key_hal')) -> 'sessions') s
+   where s ->> 'id' = pg_temp.v('f_tokyo')),
+  'a session at a gym with its own zone carries the gym''s zone');
+select pg_temp.check_true(
+  (select bool_and(array(select json_object_keys(s)) = array['id', 'gym_name', 'outlet_name', 'place_name',
+     'time_zone', 'session_date', 'start_time', 'end_time', 'note', 'status', 'going', 'interested'])
+   from json_array_elements(public.get_calendar_feed(pg_temp.v('key_hal')) -> 'sessions') s)
+  and array(select json_object_keys(public.get_calendar_feed(pg_temp.v('key_hal')))) = array['group', 'member', 'sessions'],
+  'a feed carries those fields and no others');
+select pg_temp.check_true(
+  (select bool_and(position(x in public.get_calendar_feed(pg_temp.v('key_hal'))::text) = 0)
+   from unnest(array[pg_temp.v('tok_f'), pg_temp.v('key_hal'), pg_temp.v('key_ivy'), pg_temp.v('hal'),
+                     pg_temp.v('ivy'), pg_temp.v('jon'), pg_temp.v('gym_f'), pg_temp.v('outlet_f')]) x),
+  'a feed holds no share token, no feed key and no member, gym or outlet id');
+select pg_temp.check_true(
+  (select json_agg(s ->> 'id')::text
+     = json_build_array(pg_temp.v('f_timed'), pg_temp.v('f_day'), pg_temp.v('f_declined'), pg_temp.v('f_unanswered'))::text
+   from json_array_elements(public.get_calendar_feed(pg_temp.v('key_ivy')) -> 'sessions') s)
+  and (select s ->> 'status' = 'interested'
+       from json_array_elements(public.get_calendar_feed(pg_temp.v('key_ivy')) -> 'sessions') s
+       where s ->> 'id' = pg_temp.v('f_timed')),
+  'another member''s feed holds their own sessions and their own answers');
+select pg_temp.check_true(
+  (select json_agg(s ->> 'id')::text = json_build_array(pg_temp.v('g_session'))::text
+   from json_array_elements(public.get_calendar_feed(pg_temp.v('key_hal_g')) -> 'sessions') s)
+  and public.get_calendar_feed(pg_temp.v('key_hal_g')) -> 'group' ->> 'name' = 'Feed group G',
+  'a member of another group with the same name gets only their own group''s sessions');
+
+-- The feed follows the answers.
+select public.set_session_attendance(pg_temp.v('tok_f'), pg_temp.v('f_tokyo')::uuid, pg_temp.v('hal')::uuid, 'declined');
+select public.set_session_attendance(pg_temp.v('tok_f'), pg_temp.v('f_day')::uuid, pg_temp.v('hal')::uuid, null);
+select public.set_session_attendance(pg_temp.v('tok_f'), pg_temp.v('f_unanswered')::uuid, pg_temp.v('hal')::uuid, 'going');
+select pg_temp.check_true(
+  (select json_agg(s ->> 'id')::text = json_build_array(pg_temp.v('f_timed'), pg_temp.v('f_unanswered'))::text
+   from json_array_elements(public.get_calendar_feed(pg_temp.v('key_hal')) -> 'sessions') s),
+  'changing an answer to Can''t go or taking it back removes the session from the feed; Going adds it');
+select public.delete_session(pg_temp.v('tok_f'), pg_temp.v('f_unanswered')::uuid);
+select pg_temp.check_true(
+  (select json_agg(s ->> 'id')::text = json_build_array(pg_temp.v('f_timed'))::text
+   from json_array_elements(public.get_calendar_feed(pg_temp.v('key_hal')) -> 'sessions') s),
+  'a cancelled session leaves the feed');
+
+-- Resetting.
+insert into t select 'key_hal_2',
+  public.reset_calendar_feed_key(pg_temp.v('tok_f'), pg_temp.v('hal')::uuid) ->> 'feed_key';
+select pg_temp.check_true(
+  length(pg_temp.v('key_hal_2')) = 64 and pg_temp.v('key_hal_2') <> pg_temp.v('key_hal'),
+  'resetting gives a new feed key');
+select pg_temp.check_true(
+  public.get_calendar_feed(pg_temp.v('key_hal')) is null, 'the old feed key stops working after a reset');
+select pg_temp.check_true(
+  public.get_calendar_feed(pg_temp.v('key_hal_2')) -> 'member' ->> 'name' = 'Hal'
+  and public.get_calendar_feed_key(pg_temp.v('tok_f'), pg_temp.v('hal')::uuid) ->> 'feed_key' = pg_temp.v('key_hal_2'),
+  'the new feed key works and is the one handed out from now on');
+select pg_temp.check_true(
+  public.get_calendar_feed(pg_temp.v('key_ivy')) -> 'member' ->> 'name' = 'Ivy',
+  'resetting one member''s key leaves the others'' alone');
+
+-- A deactivated member's feed is switched off, and comes back with them.
+select public.save_member(pg_temp.v('tok_f'), pg_temp.v('hal')::uuid, 'Hal', false);
+select pg_temp.check_true(
+  public.get_calendar_feed(pg_temp.v('key_hal_2')) is null, 'a deactivated member''s feed returns nothing');
+select public.save_member(pg_temp.v('tok_f'), pg_temp.v('hal')::uuid, 'Hal', true);
+select pg_temp.check_true(
+  (select json_array_length(public.get_calendar_feed(pg_temp.v('key_hal_2')) -> 'sessions') = 1),
+  'a reactivated member''s feed works again with the same key');
+select public.delete_member(pg_temp.v('tok_f'), pg_temp.v('jon')::uuid);
+select public.delete_member(pg_temp.v('tok_g'), pg_temp.v('hal_g')::uuid);
+select pg_temp.check_true(
+  public.get_calendar_feed(pg_temp.v('key_hal_g')) is null, 'a deleted member''s feed key is gone with them');
+
 reset role;
+
+select pg_temp.check_true(
+  (select not bool_or(has_column_privilege(r.name, 'public.members', 'calendar_feed_key', 'select, update'))
+   from (values ('anon'), ('authenticated')) r (name)),
+  'neither API role can read or write the feed key column');
+select pg_temp.expect_error(
+  format($$update public.members set calendar_feed_key = %L where id = %L$$, pg_temp.v('key_ivy'), pg_temp.v('hal')),
+  'two members cannot share a feed key');
 
 -- The currency columns only accept three uppercase letters, whatever writes them.
 select pg_temp.expect_error($$update public.groups set currency = 'sgd'$$, 'groups.currency must be three uppercase letters');
@@ -1030,18 +1243,19 @@ select pg_temp.check_true(
 select pg_temp.check_true(
   (select count(*) = 0 from pg_policies where schemaname = 'public'), 'no policies exist');
 select pg_temp.check_true(
-  (select count(*) = 19 and bool_and(p.prosecdef) and bool_and(p.proconfig @> array['search_path=""'])
+  (select count(*) = 22 and bool_and(p.prosecdef) and bool_and(p.proconfig @> array['search_path=""'])
      and bool_and(has_function_privilege('anon', p.oid, 'execute'))
      and not bool_or(has_function_privilege('public', p.oid, 'execute'))
    from pg_proc p
    where p.pronamespace = 'public'::regnamespace
      and (p.proname in ('create_group', 'get_group_data', 'set_group_currency', 'set_group_time_zone',
-                        'set_session_attendance')
+                        'set_session_attendance', 'get_calendar_feed_key', 'reset_calendar_feed_key',
+                        'get_calendar_feed')
           or p.proname ~ '^(save|delete)_')),
-  'all 19 API functions are SECURITY DEFINER with an empty search_path, executable by anon and not by PUBLIC');
+  'all 22 API functions are SECURITY DEFINER with an empty search_path, executable by anon and not by PUBLIC');
 select pg_temp.check_true(
-  (select count(*) = 20 from pg_proc p where p.pronamespace = 'public'::regnamespace),
-  'the 19 API functions and keep_alive are the only public functions');
+  (select count(*) = 23 from pg_proc p where p.pronamespace = 'public'::regnamespace),
+  'the 22 API functions and keep_alive are the only public functions');
 
 -- 9. The keep-alive function: callable by the anonymous role, reveals nothing.
 select pg_temp.check_true(

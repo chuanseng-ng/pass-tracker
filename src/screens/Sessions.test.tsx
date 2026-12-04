@@ -423,9 +423,10 @@ describe('The session screen', () => {
     expect(whoRow('Ana').querySelector('.stamp')).not.toHaveClass('stamp-outline');
     expect(whoRow('Ben').querySelector('.stamp')).toHaveClass('stamp-outline');
     expect(who.getByText('Boulder Hall passes: Ana 10 left · Ben 0 left')).toBeInTheDocument();
-    // Not the day yet: nothing to log, and the later-stage buttons are not there.
+    // Not the day yet: nothing to log. The calendar and chat actions are always there.
     expect(screen.queryByRole('heading', { name: 'Log uses' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /calendar|share/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add to my calendar' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'Share to chat' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', `/g/${group.token}/plan`);
   });
 

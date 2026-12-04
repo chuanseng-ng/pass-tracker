@@ -1,8 +1,9 @@
 name: CI
 
 # Runs the same checks as on a developer machine (see README, "Checks"):
-# typecheck, lint, unit and component tests, production build, and the
-# database access-model checks against a throwaway PostgreSQL.
+# typecheck, lint, unit and component tests (the app and the calendar feed
+# Worker), production build, a dry run of the Worker bundle, and the database
+# access-model checks against a throwaway PostgreSQL.
 
 on:
   push:
@@ -31,8 +32,15 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      # Typecheck and tests include the calendar feed Worker (worker/).
       - run: npm test
       - run: npm run build
+      # Bundles the Worker with the built site exactly as a deploy would, and
+      # stops before uploading. Needs no Cloudflare account or secret.
+      - name: Check the Worker bundles (dry run, nothing is deployed)
+        run: npx --yes wrangler@4 deploy --dry-run
+        env:
+          WRANGLER_SEND_METRICS: 'false'
 
   database:
     name: Database (migrations and SQL checks)

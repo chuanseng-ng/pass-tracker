@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { addDays } from '../core/ledger';
+import { CALENDAR_FEED_ID } from '../components/CalendarFeed';
 import { gymStyle } from '../components/PunchCard';
 import { SessionTime, StatusStamp, sessionColor } from '../components/SessionParts';
 import { Screen, Stamp } from '../components/ui';
@@ -292,6 +293,10 @@ export function Plan() {
           </ul>
         </section>
       )}
+
+      <Link className="link-row link-row-bare" to={`${base}/settings#${CALENDAR_FEED_ID}`}>
+        See your sessions in your own calendar app
+      </Link>
     </Screen>
   );
 }

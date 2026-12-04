@@ -26,10 +26,17 @@ const STORE_KEY = 'pass-tracker:local-db';
 
 interface Db {
   groups: Record<string, GroupData>;
+  /** Calendar feed keys by member id. Kept apart from the group's data, which never includes them. */
+  feedKeys?: Record<string, string>;
 }
 
 function uuid(): string {
   return globalThis.crypto.randomUUID();
+}
+
+/** 64 hex characters, like the database's. */
+function newFeedKey(): string {
+  return (uuid() + uuid()).replace(/-/g, '');
 }
 
 export function createLocalAdapter(storage?: KeyValueStore): DataApi {
@@ -413,6 +420,24 @@ export function createLocalAdapter(storage?: KeyValueStore): DataApi {
         else if (existing) existing.status = status;
         else data.session_attendees.push({ session_id: sessionId, member_id: memberId, status });
       });
+    },
+
+    // Feed keys only: nothing here serves a feed, which needs the Worker and the real database.
+    async getFeedKey(token, memberId) {
+      withGroup(token, (data) => find(data.members, memberId, 'Member'));
+      const db = load();
+      const keys = (db.feedKeys ??= {});
+      keys[memberId] ??= newFeedKey();
+      save(db);
+      return keys[memberId];
+    },
+    async resetFeedKey(token, memberId) {
+      withGroup(token, (data) => find(data.members, memberId, 'Member'));
+      const db = load();
+      const keys = (db.feedKeys ??= {});
+      keys[memberId] = newFeedKey();
+      save(db);
+      return keys[memberId];
     },
   };
 }

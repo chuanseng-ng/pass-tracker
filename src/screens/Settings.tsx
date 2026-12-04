@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { CalendarFeed } from '../components/CalendarFeed';
 import { gymStyle } from '../components/PunchCard';
 import { Choice, Note, Screen, SelectField, Stamp, TextField, friendlyError } from '../components/ui';
 import { mainCurrencyLocked, type Member } from '../core/ledger';
@@ -246,6 +247,7 @@ export function Settings() {
           <Choice label="Appearance" options={THEME_OPTIONS} value={theme} onChange={changeTheme} layout="grid3" />
           <div className="sub">System follows your phone or computer setting. Saved on this device only.</div>
         </div>
+        <CalendarFeed />
         <Link className="link-row" to="/?start">
           Switch group or start a new one
         </Link>
