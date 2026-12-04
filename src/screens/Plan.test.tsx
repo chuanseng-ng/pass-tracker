@@ -284,14 +284,19 @@ describe('Plan: the member filter', () => {
     expect(filter).toHaveValue('');
     expect(within(filter).getAllByRole('option').map((o) => o.textContent)).toEqual(['Everyone', 'Ana', 'Ben', 'Cho']);
     expect(dotsIn(day(/^Thursday 3 December, today, climbed at Boulder Hall and Cliff Lab$/))).toBe(2);
-    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    // Each outlet has its own row: Cliff Lab at Quay, and Cliff Lab with no outlet named.
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Boulder Hall3 Dec · today',
+      'Cliff Lab · Quay3 Dec · today',
+      'Cliff Lab20 Nov · 13 days ago',
+    ]);
 
     await user.selectOptions(filter, 'Ben');
     expect(dotsIn(day('Thursday 3 December, today, climbed at Cliff Lab'))).toBe(1);
     expect(day('Tuesday 1 December, no climbing logged')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Cliff Lab · Quay/ })).toHaveTextContent('Ben · 2 passes used');
     expect(screen.queryByRole('link', { name: /Boulder Hall/ })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Cliff Lab3 Dec · today']);
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Cliff Lab · Quay3 Dec · today']);
 
     // Cho climbed on Ben's pass: it is Cho's day, not Ben's.
     await user.selectOptions(filter, 'Cho');

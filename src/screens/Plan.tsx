@@ -283,9 +283,9 @@ export function Plan() {
           <h2 id="plan-last">Last climbed</h2>
           <ul className="card card-list last-list">
             {last.map((entry) => (
-              <li key={entry.gymId} className="last-row gymc" style={gymStyle(gymColor(entry.gymId))}>
+              <li key={`${entry.gymId}-${entry.outletId ?? ''}`} className="last-row gymc" style={gymStyle(gymColor(entry.gymId))}>
                 <span className="dot" aria-hidden="true" />
-                <span className="last-name">{gymName(entry.gymId)}</span>
+                <span className="last-name">{[gymName(entry.gymId), outletName(entry.outletId)].filter(Boolean).join(' · ')}</span>
                 <span className="sub">{lastClimbedLabel(entry, today)}</span>
               </li>
             ))}

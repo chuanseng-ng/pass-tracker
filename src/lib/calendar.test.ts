@@ -299,10 +299,34 @@ describe('lastClimbed', () => {
       use('2026-11-15', 'climba', null),
     ];
     expect(lastClimbed(uses, today)).toEqual([
-      { gymId: 'bm', date: '2026-11-17', daysAgo: 16 },
-      { gymId: 'climba', date: '2026-11-15', daysAgo: 18 },
-      { gymId: 'bp', date: '2026-10-21', daysAgo: 43 },
-      { gymId: 'bplus', date: '2026-10-17', daysAgo: 47 },
+      { gymId: 'bm', outletId: null, date: '2026-11-17', daysAgo: 16 },
+      { gymId: 'climba', outletId: null, date: '2026-11-15', daysAgo: 18 },
+      { gymId: 'bp', outletId: null, date: '2026-10-21', daysAgo: 43 },
+      { gymId: 'bplus', outletId: null, date: '2026-10-17', daysAgo: 47 },
+    ]);
+  });
+
+  it('gives each outlet of a gym its own latest day, and keeps uses with no outlet apart', () => {
+    const uses = [
+      use('2026-11-04', 'bm', 'pw', 1, 'rochor'),
+      use('2026-11-13', 'bm', 'pw', 1, 'bugis'),
+      use('2026-11-17', 'bm', 'cs', 1, 'bugis'),
+      use('2026-11-10', 'bm', 'pw'),
+      use('2026-11-15', 'climba', 'cs', 1, 'shenton'),
+    ];
+    expect(lastClimbed(uses, today)).toEqual([
+      { gymId: 'bm', outletId: 'bugis', date: '2026-11-17', daysAgo: 16 },
+      { gymId: 'climba', outletId: 'shenton', date: '2026-11-15', daysAgo: 18 },
+      { gymId: 'bm', outletId: null, date: '2026-11-10', daysAgo: 23 },
+      { gymId: 'bm', outletId: 'rochor', date: '2026-11-04', daysAgo: 29 },
+    ]);
+  });
+
+  it('does not confuse the same outlet id under two gyms', () => {
+    const uses = [use('2026-11-17', 'bm', 'pw', 1, 'ts'), use('2026-11-10', 'bp', 'pw', 1, 'ts')];
+    expect(lastClimbed(uses, today).map((l) => [l.gymId, l.outletId, l.date])).toEqual([
+      ['bm', 'ts', '2026-11-17'],
+      ['bp', 'ts', '2026-11-10'],
     ]);
   });
 
@@ -317,7 +341,7 @@ describe('lastClimbed', () => {
   it('leaves out gyms never climbed and uses dated after today', () => {
     expect(lastClimbed([], today)).toEqual([]);
     expect(lastClimbed([use('2026-12-04', 'bm', 'pw')], today)).toEqual([]);
-    expect(lastClimbed([use('2026-12-04', 'bm', 'pw'), use('2026-12-01', 'bm', 'pw')], today)).toEqual([{ gymId: 'bm', date: '2026-12-01', daysAgo: 2 }]);
+    expect(lastClimbed([use('2026-12-04', 'bm', 'pw'), use('2026-12-01', 'bm', 'pw')], today)).toEqual([{ gymId: 'bm', outletId: null, date: '2026-12-01', daysAgo: 2 }]);
   });
 
   it('keeps gyms climbed on the same day in the order they were logged', () => {
@@ -329,9 +353,9 @@ describe('lastClimbed', () => {
     expect(agoLabel(1)).toBe('yesterday');
     expect(agoLabel(2)).toBe('2 days ago');
     expect(agoLabel(16)).toBe('16 days ago');
-    expect(lastClimbedLabel({ gymId: 'bm', date: '2026-11-17', daysAgo: 16 }, today)).toBe('17 Nov · 16 days ago');
-    expect(lastClimbedLabel({ gymId: 'bm', date: today, daysAgo: 0 }, today)).toBe('3 Dec · today');
-    expect(lastClimbedLabel({ gymId: 'bm', date: '2026-12-02', daysAgo: 1 }, today)).toBe('2 Dec · yesterday');
-    expect(lastClimbedLabel({ gymId: 'bm', date: '2025-12-03', daysAgo: 365 }, today)).toBe('3 Dec 2025 · 365 days ago');
+    expect(lastClimbedLabel({ gymId: 'bm', outletId: null, date: '2026-11-17', daysAgo: 16 }, today)).toBe('17 Nov · 16 days ago');
+    expect(lastClimbedLabel({ gymId: 'bm', outletId: null, date: today, daysAgo: 0 }, today)).toBe('3 Dec · today');
+    expect(lastClimbedLabel({ gymId: 'bm', outletId: null, date: '2026-12-02', daysAgo: 1 }, today)).toBe('2 Dec · yesterday');
+    expect(lastClimbedLabel({ gymId: 'bm', outletId: null, date: '2025-12-03', daysAgo: 365 }, today)).toBe('3 Dec 2025 · 365 days ago');
   });
 });

@@ -153,25 +153,31 @@ export function defaultSelectedDay(month: ISODate, today: ISODate, climbedDays: 
 
 export interface LastClimb {
   gymId: string;
+  /** The outlet climbed at, or null when the use named none. */
+  outletId: string | null;
   date: ISODate;
   /** Whole days before today; 0 = today. */
   daysAgo: number;
 }
 
 /**
- * Per gym, the latest day it was climbed, most recent first. Gyms never
- * climbed are absent. A use dated after today has not happened yet, so it is
- * not counted. Gyms climbed on the same day keep the order they were logged.
+ * Per gym and outlet, the latest day it was climbed, most recent first, so
+ * each row can say exactly where ("BM · Bugis"), not just which gym. Uses
+ * that name no outlet form their own row for the gym. Places never climbed
+ * are absent. A use dated after today has not happened yet, so it is not
+ * counted. Places climbed on the same day keep the order they were logged.
  */
 export function lastClimbed(uses: readonly CalendarUse[], today: ISODate): LastClimb[] {
-  const latest = new Map<string, ISODate>();
+  const latest = new Map<string, { gymId: string; outletId: string | null; date: ISODate }>();
   for (const use of inLoggedOrder(uses)) {
     if (use.used_on > today) continue;
-    const seen = latest.get(use.gym_id);
-    if (seen === undefined || use.used_on > seen) latest.set(use.gym_id, use.used_on);
+    const key = `${use.gym_id}\u0000${use.outlet_id ?? ''}`;
+    const seen = latest.get(key);
+    if (seen === undefined) latest.set(key, { gymId: use.gym_id, outletId: use.outlet_id, date: use.used_on });
+    else if (use.used_on > seen.date) seen.date = use.used_on;
   }
-  return [...latest]
-    .map(([gymId, date]) => ({ gymId, date, daysAgo: daysBetween(date, today) }))
+  return [...latest.values()]
+    .map(({ gymId, outletId, date }) => ({ gymId, outletId, date, daysAgo: daysBetween(date, today) }))
     .sort((a, b) => a.daysAgo - b.daysAgo);
 }
 

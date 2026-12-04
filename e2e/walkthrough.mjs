@@ -284,11 +284,19 @@ try {
   if ((await page.locator('.day-card').count()) !== 4) throw new Error('Today does not show a card for each gym and outlet climbed');
   await page.locator('.day-card', { hasText: 'Boulder Hall' }).getByText('Ben · 2 passes used').waitFor();
   const last = await page.locator('.last-row').allTextContents();
-  if (last.length !== 4 || !last[0].endsWith('· today') || !last[3].startsWith('Summit Yard') || !last[3].endsWith('· 2 days ago')) {
+  // One row per gym and outlet: Boulder Hall at West and with no outlet given are separate.
+  if (
+    last.length !== 5 ||
+    !last[0].endsWith('· today') ||
+    !last.some((row) => row.startsWith('Boulder Hall · West')) ||
+    !last.some((row) => row.startsWith('Granite Co · Depot')) ||
+    !last[4].startsWith('Summit Yard') ||
+    !last[4].endsWith('· 2 days ago')
+  ) {
     throw new Error(`Last climbed reads: ${last.join(' / ')}`);
   }
   await shot('9-plan');
-  done('Plan opens on this month with today selected: three gym dots, four cards, and four gyms under "Last climbed"');
+  done('Plan opens on this month with today selected: three gym dots, four cards, and five places under "Last climbed"');
 
   // Nine days ago may be in the month before.
   if (!(await dayCell(daysAgo(9)).count())) await page.getByRole('button', { name: 'Previous month' }).click();

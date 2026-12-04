@@ -282,8 +282,10 @@ logged.
 - **Tap a day** to see it underneath: first its sessions, then anything
   climbed that day outside a session.
 - **Next up** lists the next few sessions from today onward, soonest first.
-- **Last climbed** lists every gym the group has climbed at, with the date of
-  the most recent visit and how long ago that was, most recent first.
+- **Last climbed** lists every place the group has climbed at, by gym and
+  outlet (for example "BM · Bugis"), with the date of the most recent visit
+  there and how long ago that was, most recent first. Each outlet has its own
+  line; climbing logged without an outlet shows under the gym's name alone.
 - The **Everyone** filter at the top narrows all of this to one person: the
   sessions that person is Going to or Interested in, and the climbing where
   that person was the one climbing (whoever's pass it was).
