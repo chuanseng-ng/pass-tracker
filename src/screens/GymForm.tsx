@@ -5,6 +5,7 @@ import { HeaderLink, Note, Screen, SelectField, TextField, friendlyError } from 
 import { gymCurrencyLocked } from '../core/ledger';
 import { CURRENCIES, currencyInfo, currencyLabel } from '../lib/currencies';
 import { GYM_COLORS, automaticColorFor, gymColorByKey, isGymColorKey } from '../lib/gymColors';
+import { timeZoneOptions, zoneCity, zoneLabel } from '../lib/timezones';
 import { useGroup } from '../state/GroupContext';
 
 interface OutletDraft {
@@ -15,7 +16,7 @@ interface OutletDraft {
 }
 
 export function GymForm() {
-  const { token, data, mutate, gym: gymById, outletsOf } = useGroup();
+  const { token, data, mutate, gym: gymById, outletsOf, groupZone } = useGroup();
   const { id } = useParams();
   const navigate = useNavigate();
   const base = `/g/${token}`;
@@ -29,6 +30,8 @@ export function GymForm() {
   const automatic = automaticColorFor(data.gyms, editing?.id);
   /** A currency code, or '' for the group's main currency. */
   const [currency, setCurrency] = useState(editing?.currency ?? '');
+  /** An IANA zone for a gym abroad, or '' for the group's time zone. */
+  const [timeZone, setTimeZone] = useState(editing?.time_zone ?? '');
   const mainCurrency = data.group.currency;
   const currencyLocked = editing ? gymCurrencyLocked(data, editing.id) : false;
   const effectiveCurrency = currency || mainCurrency;
@@ -79,7 +82,14 @@ export function GymForm() {
     setError(null);
     try {
       await mutate(async (api, t) => {
-        const gym = await api.saveGym(t, { id: editing?.id, name: name.trim(), default_validity_days: daysNumber, color, currency: currency || null });
+        const gym = await api.saveGym(t, {
+          id: editing?.id,
+          name: name.trim(),
+          default_validity_days: daysNumber,
+          color,
+          currency: currency || null,
+          time_zone: timeZone || null,
+        });
         const before = new Map((editing ? outletsOf(editing.id) : []).map((o) => [o.id, o.name]));
         // Removals first, so a freed-up name can be reused in the same save.
         for (const o of outlets) if (o.id && o.removed) await api.deleteOutlet(t, o.id);
@@ -176,6 +186,21 @@ export function GymForm() {
               : currency === ''
                 ? `Passes bought here are priced in the group’s main currency, ${mainCurrency}. For a gym abroad, choose the currency it charges; what people owe is then kept separately in that currency and never converted.`
                 : `Passes bought here are priced in ${currencyInfo(currency).name} (${currency}). What people owe for them is kept separately in that currency and never converted.`}
+          </p>
+        </div>
+
+        <div className="field">
+          <SelectField
+            label="Time zone"
+            value={timeZone}
+            onChange={setTimeZone}
+            options={[{ value: '', label: `Group time zone (${zoneCity(groupZone) ?? groupZone})` }, ...timeZoneOptions([editing?.time_zone])]}
+          />
+          <p className="hint">
+            {timeZone === ''
+              ? `Times of sessions planned here are ${zoneLabel(groupZone)}, the group’s. For a gym abroad, choose its own zone.`
+              : `Times of sessions planned here are ${zoneLabel(timeZone)}.`}{' '}
+            Changing this changes how the times of sessions already planned here convert for anyone in another zone.
           </p>
         </div>
 

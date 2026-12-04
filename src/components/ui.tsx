@@ -13,6 +13,14 @@ export function friendlyError(error: unknown): string {
     return 'This group already has prices or repayments in its main currency, so it can’t be changed: that would change what people owe. For a gym that charges another currency, set the currency on that gym instead.';
   }
   if (/three-letter code|_currency_code/i.test(message)) return 'Choose a currency from the list.';
+  if (/unknown time zone/i.test(message)) return 'Choose a time zone from the list.';
+  if (/session gym is locked/i.test(message)) {
+    return 'Uses are already logged for this session, so it can’t be moved to another gym or place. Change the time or the note here, or plan a new session.';
+  }
+  // A gym that sessions were planned at (the database reports the constraint, the local adapter says so in words).
+  if (/on table "gyms" violates.*on table "sessions"|has planned sessions/i.test(message)) {
+    return 'Sessions are planned at this gym on the Plan tab, so it can’t be removed. Cancel those sessions first.';
+  }
   if (/foreign key|has entries/i.test(message)) return 'This is still used by entries in History, so it can’t be removed.';
   if (/duplicate key|already a/i.test(message)) return 'That name is already in use.';
   if (/failed to fetch|networkerror/i.test(message)) return 'Could not reach the server. Check your connection and try again.';
@@ -148,7 +156,7 @@ interface TextFieldProps {
   label: string;
   value: string;
   onChange: (value: string) => void;
-  type?: 'text' | 'date' | 'number';
+  type?: 'text' | 'date' | 'time' | 'number';
   inputMode?: 'numeric' | 'decimal' | 'text';
   error?: string | null;
   placeholder?: string;

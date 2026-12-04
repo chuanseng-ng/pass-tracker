@@ -190,6 +190,8 @@ describe('buildCsv with more than one currency', () => {
       { id: 'r2', group_id: 'g', from_member_id: 'b', to_member_id: 'a', amount_cents: 3000, currency: 'JPY', paid_on: '2030-01-06', created_at: '6' },
       { id: 'r3', group_id: 'g', from_member_id: 'b', to_member_id: 'a', amount_cents: 1745, currency: null, paid_on: '2030-01-07', created_at: '7' },
     ],
+    sessions: [],
+    session_attendees: [],
   };
 
   it('fills the currency column per row and writes each amount in its own currency', () => {

@@ -1,4 +1,17 @@
-import type { Group, GroupData, Gym, ISODate, Member, Outlet, Purchase, Repayment, Use } from '../core/ledger';
+import type {
+  AttendanceStatus,
+  ClockTime,
+  Group,
+  GroupData,
+  Gym,
+  ISODate,
+  Member,
+  Outlet,
+  Purchase,
+  Repayment,
+  Session,
+  Use,
+} from '../core/ledger';
 
 /**
  * The one interface the UI (and the import script) uses to reach stored data.
@@ -13,8 +26,11 @@ import type { Group, GroupData, Gym, ISODate, Member, Outlet, Purchase, Repaymen
  * Saving with no `id` creates a row; with an `id` it updates that row.
  */
 export interface DataApi {
-  /** `currency` is the group's main currency; left out, it is SGD. */
-  createGroup(name: string, memberNames: string[], currency?: string): Promise<Group>;
+  /**
+   * `currency` is the group's main currency; left out, it is SGD. `timeZone`
+   * is its home time zone; left out or not a known zone, it is Asia/Singapore.
+   */
+  createGroup(name: string, memberNames: string[], currency?: string, timeZone?: string): Promise<Group>;
   getGroupData(token: string): Promise<GroupData>;
   /**
    * Changes the group's main currency. Refused once anything is recorded in
@@ -22,6 +38,11 @@ export interface DataApi {
    * own, or a repayment), because that would relabel what people owe.
    */
   setGroupCurrency(token: string, currency: string): Promise<Group>;
+  /**
+   * Changes the group's home time zone (an IANA name). Always allowed: it only
+   * changes how session times at gyms with no zone of their own convert.
+   */
+  setGroupTimeZone(token: string, timeZone: string): Promise<Group>;
 
   saveMember(token: string, input: MemberInput): Promise<Member>;
   deleteMember(token: string, id: string): Promise<void>;
@@ -36,7 +57,39 @@ export interface DataApi {
   deleteUse(token: string, id: string): Promise<void>;
   saveRepayment(token: string, input: RepaymentInput): Promise<Repayment>;
   deleteRepayment(token: string, id: string): Promise<void>;
+
+  saveSession(token: string, input: SessionInput): Promise<Session>;
+  /** Deletes the session and its answers. Uses logged from it stay, unlinked. */
+  deleteSession(token: string, id: string): Promise<void>;
+  /** Sets one member's answer for a session; null clears it ("no answer yet"). */
+  setAttendance(token: string, sessionId: string, memberId: string, status: AttendanceStatus | null): Promise<void>;
 }
+
+export interface SessionInput {
+  id?: string;
+  /** Exactly one of `gym_id` and `place_name` (a one-time place) is given. */
+  gym_id: string | null;
+  outlet_id: string | null;
+  place_name: string | null;
+  /** Only kept for a one-time place: its IANA zone, or null for the group's. */
+  time_zone: string | null;
+  session_date: ISODate;
+  /** "HH:MM" at the place; null = time to be decided. */
+  start_time: ClockTime | null;
+  /** Needs a start time and must be after it. */
+  end_time: ClockTime | null;
+  /** At most MAX_NOTE_LENGTH characters. Blank is stored as none. */
+  note: string | null;
+  /** Only when creating: the member planning it. */
+  created_by?: string | null;
+  /**
+   * Only when creating: the members to mark Going. Left out, the creator is
+   * marked Going; given, exactly these are.
+   */
+  going?: string[];
+}
+
+export const MAX_PLACE_NAME_LENGTH = 60;
 
 export interface MemberInput {
   id?: string;
@@ -57,6 +110,11 @@ export interface GymInput {
    * purchase with a price.
    */
   currency?: string | null;
+  /**
+   * An IANA time zone for a gym abroad, or null for "the group's". Left out:
+   * a new gym uses the group's and an existing gym keeps what it has.
+   */
+  time_zone?: string | null;
 }
 
 export interface OutletInput {
@@ -87,6 +145,12 @@ export interface UseInput {
   pass_count: number;
   /** Optional comment, at most MAX_NOTE_LENGTH characters. Blank is stored as none. */
   note?: string | null;
+  /**
+   * The session this use was logged from, which must be at the same gym, or
+   * null for none. Left out: a new use has none, and an existing use keeps its
+   * session unless it moves to another gym.
+   */
+  session_id?: string | null;
 }
 
 export const MAX_NOTE_LENGTH = 200;

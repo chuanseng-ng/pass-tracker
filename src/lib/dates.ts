@@ -78,6 +78,16 @@ export function formatLongDate(date: ISODate): string {
   return `${WEEKDAYS[weekdayIndex(date)]} ${d} ${MONTHS[m - 1]}`;
 }
 
+/** "Saturday 5 December 2026" */
+export function formatLongDateYear(date: ISODate): string {
+  return `${formatLongDate(date)} ${parts(date)[0]}`;
+}
+
+/** "Sat 5 Dec" */
+export function formatShortDay(date: ISODate): string {
+  return `${WEEKDAYS[weekdayIndex(date)].slice(0, 3)} ${formatDayMonth(date)}`;
+}
+
 export function isISODate(value: string): value is ISODate {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [y, m, d] = parts(value);

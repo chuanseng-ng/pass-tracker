@@ -5,6 +5,7 @@ import type { Group } from '../core/ledger';
 import type { DataApi } from '../data/api';
 import { CURRENCIES, DEFAULT_CURRENCY, currencyLabel } from '../lib/currencies';
 import { forgetGroup, parseGroupLink, readRecentGroups } from '../lib/recentGroups';
+import { deviceTimeZone } from '../lib/timezones';
 
 export function Landing({ api, localOnly }: { api: DataApi; localOnly: boolean }) {
   const location = useLocation();
@@ -33,7 +34,8 @@ export function Landing({ api, localOnly }: { api: DataApi; localOnly: boolean }
     setSaving(true);
     setError(null);
     try {
-      setCreated(await api.createGroup(name.trim(), names, currency));
+      // The group's home time zone starts as this device's; it can be changed in Settings.
+      setCreated(await api.createGroup(name.trim(), names, currency, deviceTimeZone()));
     } catch (e) {
       setError(friendlyError(e));
     }

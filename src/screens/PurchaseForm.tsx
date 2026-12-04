@@ -138,7 +138,8 @@ export function PurchaseForm() {
         // Back to the use form with the buyer selected as the pass owner.
         const back = new URLSearchParams({ gym: gymId, owner: ownerId });
         if (outletId) back.set('outlet', outletId);
-        for (const key of ['climber', 'count', 'date']) {
+        // 'session' keeps a use that was being logged from a planned session linked to it.
+        for (const key of ['climber', 'count', 'date', 'session']) {
           const value = params.get(key);
           if (value) back.set(key, value);
         }

@@ -28,6 +28,8 @@ export interface Group {
   share_token: string;
   /** The group's main currency: used by every gym that has none of its own. */
   currency: string;
+  /** The group's home time zone, an IANA name; missing = Asia/Singapore (src/lib/timezones.ts). */
+  time_zone?: string;
 }
 
 export interface Member {
@@ -47,6 +49,8 @@ export interface Gym {
   color?: string | null;
   /** The currency of every purchase at this gym; null or missing = the group's main currency. */
   currency?: string | null;
+  /** The gym's own time zone, for a gym abroad; null or missing = the group's. Only used for session times. */
+  time_zone?: string | null;
 }
 
 export interface Outlet {
@@ -82,7 +86,44 @@ export interface Use {
   pass_count: number;
   /** Optional comment, e.g. "Sold to a friend". Text only; never affects the numbers. */
   note?: string | null;
+  /** The planned session this use was logged from; null or missing = none. Never affects the numbers. */
+  session_id?: string | null;
   created_at: string;
+}
+
+/** A wall-clock time of day, "HH:MM" in 24 hours. */
+export type ClockTime = string;
+
+/**
+ * A planned climbing session: a day at a gym, or at a one-time place typed in
+ * for this session only. Exactly one of `gym_id` and `place_name` is set.
+ * The date and times are the wall-clock ones at the place.
+ */
+export interface Session {
+  id: string;
+  group_id: string;
+  gym_id: string | null;
+  outlet_id: string | null;
+  place_name: string | null;
+  /** Only for a one-time place: its IANA time zone; null = the group's. */
+  time_zone: string | null;
+  session_date: ISODate;
+  /** null = time to be decided. */
+  start_time: ClockTime | null;
+  end_time: ClockTime | null;
+  note: string | null;
+  /** The member who planned it. */
+  created_by: string | null;
+  created_at: string;
+}
+
+export type AttendanceStatus = 'going' | 'interested' | 'declined';
+
+/** One member's answer for one session. No row = no answer yet. */
+export interface SessionAttendee {
+  session_id: string;
+  member_id: string;
+  status: AttendanceStatus;
 }
 
 export interface Repayment {
@@ -105,6 +146,9 @@ export interface GroupData {
   purchases: Purchase[];
   uses: Use[];
   repayments: Repayment[];
+  /** Planned sessions and who answered. The ledger never reads these. */
+  sessions: Session[];
+  session_attendees: SessionAttendee[];
 }
 
 /**

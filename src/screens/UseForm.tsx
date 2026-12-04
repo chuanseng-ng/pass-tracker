@@ -64,12 +64,17 @@ export function describeUse(
 }
 
 export function UseForm() {
-  const { token, data, ledger, today, viewer, mutate, activeMembers, outletsOf, memberName, gymName, gymColor } = useGroup();
+  const { token, data, ledger, today, viewer, mutate, activeMembers, outletsOf, memberName, gymName, gymColor, sessionPlace } = useGroup();
   const { id } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const base = `/g/${token}`;
   const editing = id ? data.uses.find((u) => u.id === id) : undefined;
+  // Opened from a planned session ("Log use"): the new use is linked to it and saving returns there.
+  const fromSession = editing ? undefined : data.sessions.find((s) => s.id === params.get('session') && s.gym_id !== null);
+  // The session this use belongs to: the one it is being logged from, or the one an existing use already has.
+  const session = fromSession ?? data.sessions.find((s) => s.id === editing?.session_id);
+  const sessionLink = fromSession ? `${base}/plan/session/${fromSession.id}` : null;
 
   // When editing, balances are shown as if this use had not happened yet.
   const baseLedger: Ledger = useMemo(
@@ -186,6 +191,7 @@ export function UseForm() {
       ...(climberId ? { climber: climberId } : {}),
       count: String(count),
       date,
+      ...(fromSession ? { session: fromSession.id } : {}),
     }).toString();
 
   async function submit(event: FormEvent) {
@@ -204,9 +210,11 @@ export function UseForm() {
           used_on: date,
           pass_count: count,
           note: comment.trim() || null,
+          // A use only belongs to a session at its own gym.
+          session_id: session && session.gym_id === gymId ? session.id : null,
         }),
       );
-      navigate(editing ? `${base}/history` : base);
+      navigate(sessionLink ?? (editing ? `${base}/history` : base));
     } catch (e) {
       setError(friendlyError(e));
       setSaving(false);
@@ -229,7 +237,7 @@ export function UseForm() {
     <form className="app" onSubmit={submit} noValidate>
       <header className="header">
         <h1>{editing ? 'Edit use' : 'Log a use'}</h1>
-        <HeaderLink to={editing ? `${base}/history` : base}>Cancel</HeaderLink>
+        <HeaderLink to={sessionLink ?? (editing ? `${base}/history` : base)}>Cancel</HeaderLink>
       </header>
       <main className="page form">
         <GymChoice
@@ -353,6 +361,14 @@ export function UseForm() {
           </div>
           <p className="hint">A comment is only a note. It doesn’t change balances or what anyone owes.</p>
         </div>
+
+        {session && (
+          <p className="hint">
+            {session.gym_id === gymId
+              ? `Part of the session planned at ${sessionPlace(session)} on ${formatDate(session.session_date)}.`
+              : `This use was part of the session at ${sessionPlace(session)} on ${formatDate(session.session_date)}. At another gym, it is saved on its own.`}
+          </p>
+        )}
 
         {note && <Note tone={note.tone}>{note.text}</Note>}
         {!note && missing && <Note tone="warning">{missing}</Note>}

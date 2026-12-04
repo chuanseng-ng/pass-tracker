@@ -14,7 +14,8 @@
     "import:xlsx": "tsx scripts/import-xlsx.ts",
     "dev:rpc": "tsx scripts/dev-rpc-server.ts",
     "e2e": "node e2e/walkthrough.mjs",
-    "e2e:currencies": "node e2e/two-currencies.mjs"
+    "e2e:currencies": "node e2e/two-currencies.mjs",
+    "e2e:sessions": "node e2e/sessions.mjs"
   },
   "repository": {
     "type": "git",

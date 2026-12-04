@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { computeLedger, type Gym, type GroupData, type Ledger, type Member, type Outlet } from '../core/ledger';
+import { computeLedger, type Gym, type GroupData, type Ledger, type Member, type Outlet, type Session } from '../core/ledger';
 import type { DataApi } from '../data/api';
 import { todayISO } from '../lib/dates';
 import { GYM_COLORS, assignGymColors, type GymColor } from '../lib/gymColors';
 import { forgetGroup, rememberGroup } from '../lib/recentGroups';
+import { deviceTimeZone, resolveZone } from '../lib/timezones';
 
 export interface GroupState {
   token: string;
@@ -24,6 +25,14 @@ export interface GroupState {
   gym: (id: string) => Gym | undefined;
   /** The colour a gym is shown in: its chosen one, or the automatic one. */
   gymColor: (id: string) => GymColor;
+  /** The group's home time zone. */
+  groupZone: string;
+  /** This device's own time zone: what "for you" means when a session is elsewhere. */
+  deviceZone: string;
+  /** The zone a session's times are in: a one-time place's own, else its gym's, else the group's. */
+  sessionZone: (session: Pick<Session, 'gym_id' | 'time_zone'>) => string;
+  /** Where a session is: "Gym · Outlet", or the one-time place's name. */
+  sessionPlace: (session: Pick<Session, 'gym_id' | 'outlet_id' | 'place_name'>) => string;
 }
 
 const GroupContext = createContext<GroupState | null>(null);
@@ -89,6 +98,7 @@ export function GroupProvider({ token, api, children }: { token: string; api: Da
     const gyms = new Map(data.gyms.map((g) => [g.id, g]));
     const outlets = new Map(data.outlets.map((o) => [o.id, o]));
     const colors = assignGymColors(data.gyms);
+    const groupZone = resolveZone(data.group.time_zone);
     return {
       token,
       data,
@@ -112,6 +122,16 @@ export function GroupProvider({ token, api, children }: { token: string; api: Da
       outletsOf: (gymId) => data.outlets.filter((o) => o.gym_id === gymId),
       gym: (id) => gyms.get(id),
       gymColor: (id) => colors.get(id) ?? GYM_COLORS[0],
+      groupZone,
+      deviceZone: deviceTimeZone(),
+      sessionZone: (session) =>
+        session.gym_id === null ? resolveZone(session.time_zone, groupZone) : resolveZone(gyms.get(session.gym_id)?.time_zone, groupZone),
+      sessionPlace: (session) =>
+        session.gym_id === null
+          ? (session.place_name ?? 'Somewhere else')
+          : [gyms.get(session.gym_id)?.name ?? 'Unknown gym', session.outlet_id ? outlets.get(session.outlet_id)?.name : null]
+              .filter(Boolean)
+              .join(' · '),
     };
   }, [data, token, today, viewerId, api, mutate]);
 

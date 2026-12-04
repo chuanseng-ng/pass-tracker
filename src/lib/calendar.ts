@@ -1,20 +1,25 @@
 /**
- * The Plan calendar: which days people climbed, worked out from logged uses.
+ * The Plan calendar: which days people climbed, worked out from logged uses,
+ * and which days have a planned session.
  *
  * A "climb" is any logged use on a date (`uses.used_on`), by a member or by
- * someone outside the group. Purchases do not count. Nothing here is stored.
+ * someone outside the group. Purchases do not count. A planned session sits
+ * on its own date (`sessions.session_date`), the date at its place. Nothing
+ * here is stored.
  *
  * Dates are the app's plain YYYY-MM-DD strings from start to finish and are
  * never turned into a moment in time, so a use dated 2026-11-17 is on
- * 17 November for every viewer, whatever their time zone.
+ * 17 November for every viewer, whatever their time zone. (Showing a
+ * session's clock time to a viewer elsewhere is src/lib/timezones.ts.)
  *
  * Pure: no React, no DOM, no storage.
  */
-import { addDays, daysBetween, type ISODate, type Use } from '../core/ledger';
+import { addDays, daysBetween, type AttendanceStatus, type ISODate, type Session, type SessionAttendee, type Use } from '../core/ledger';
 import { addMonths, daysInMonth, formatDate, formatDayMonth, formatLongDate, monthStart, plural, sameMonth, weekdayIndex } from './dates';
 
 /** The fields of a use the calendar reads. */
-export type CalendarUse = Pick<Use, 'id' | 'gym_id' | 'outlet_id' | 'used_by_id' | 'used_on' | 'pass_count' | 'created_at'>;
+export type CalendarUse = Pick<Use, 'id' | 'gym_id' | 'outlet_id' | 'used_by_id' | 'used_on' | 'pass_count' | 'created_at'> &
+  Pick<Use, 'session_id'>;
 
 /** "Everyone" in the member filter. */
 export const EVERYONE = '';
@@ -109,21 +114,28 @@ export const MAX_DOTS = 3;
  * Which gyms get a dot under a day. All of them when they fit; otherwise the
  * first few, with one place given up to the "+N" that counts the rest.
  */
-export function dotsFor(gymIds: readonly string[], max: number = MAX_DOTS): { shown: string[]; more: number } {
+export function dotsFor<T = string>(gymIds: readonly T[], max: number = MAX_DOTS): { shown: T[]; more: number } {
   if (gymIds.length <= max) return { shown: [...gymIds], more: 0 };
   const shown = gymIds.slice(0, Math.max(1, max - 1));
   return { shown, more: gymIds.length - shown.length };
 }
 
+/** "BM", "BM and Climba", "BM, Climba and Boruda" */
+function listNames(names: readonly string[]): string {
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
 /**
  * The accessible name of a day: "Tuesday 17 November, climbed at BM and
- * Climba". `gymNames` are the gyms climbed that day, already named.
+ * Climba", "Saturday 5 December, planned at BFF", or both. `gymNames` are the
+ * gyms (and one-time places) climbed that day and `plannedNames` those of the
+ * sessions still only planned, already named.
  */
-export function dayLabel(date: ISODate, gymNames: readonly string[], today: ISODate): string {
+export function dayLabel(date: ISODate, gymNames: readonly string[], today: ISODate, plannedNames: readonly string[] = []): string {
   const when = formatLongDate(date) + (date === today ? ', today' : '');
-  if (gymNames.length === 0) return `${when}, no climbing logged`;
-  const places = gymNames.length === 1 ? gymNames[0] : `${gymNames.slice(0, -1).join(', ')} and ${gymNames.at(-1)}`;
-  return `${when}, climbed at ${places}`;
+  const planned = plannedNames.length > 0 ? `, planned at ${listNames(plannedNames)}` : '';
+  if (gymNames.length === 0) return planned ? when + planned : `${when}, no climbing logged`;
+  return `${when}, climbed at ${listNames(gymNames)}${planned}`;
 }
 
 /**
@@ -179,4 +191,225 @@ export function lastClimbedLabel(last: LastClimb, today: ISODate): string {
 /** The month before or after, as its first day. */
 export function shiftMonth(month: ISODate, by: number): ISODate {
   return addMonths(month, by);
+}
+
+// ------------------------------------------------------- planned sessions
+
+/**
+ * Where a session stands:
+ *   planned     nothing logged, and its day has not passed;
+ *   climbed     at a gym: at least one use is shown under it. At a one-time
+ *               place, which can never have uses: its day has passed and
+ *               someone was marked Going;
+ *   not-logged  at a gym, its day has passed and no use is shown under it.
+ */
+export type SessionStatus = 'planned' | 'climbed' | 'not-logged';
+
+/** A session with its answers and the uses shown under it. */
+export interface PlanSession {
+  session: Session;
+  status: SessionStatus;
+  /** Member ids by answer, in the order they answered. */
+  going: string[];
+  interested: string[];
+  declined: string[];
+  /**
+   * Who climbed, from the uses shown under the session (after the member
+   * filter), one entry per person in the order first logged. Empty for a
+   * one-time place.
+   */
+  climbers: Climber[];
+  /** The uses behind `climbers`, in the order they were logged. */
+  useIds: string[];
+}
+
+/** One day of the Plan: its sessions, then what was climbed outside any session. */
+export interface PlanDay {
+  date: ISODate;
+  /** By start time, with "time to be decided" last. */
+  sessions: PlanSession[];
+  climbs: DayClimb[];
+}
+
+/**
+ * Which session each use is shown under. A use belongs to
+ *   - the session it was logged from, when it is on that session's day;
+ *   - otherwise the session on its day at its gym, when there is exactly one.
+ * Any other use is absent from the result and stays a climb of its own. With
+ * two sessions at one gym on one day, only linked uses can be told apart.
+ */
+export function sessionOfUses(
+  uses: readonly Pick<CalendarUse, 'id' | 'gym_id' | 'used_on' | 'session_id'>[],
+  sessions: readonly Pick<Session, 'id' | 'gym_id' | 'session_date'>[],
+): Map<string, string> {
+  const byId = new Map(sessions.map((s) => [s.id, s]));
+  const assigned = new Map<string, string>();
+  for (const use of uses) {
+    const linked = use.session_id ? byId.get(use.session_id) : undefined;
+    if (linked && linked.gym_id === use.gym_id && linked.session_date === use.used_on) {
+      assigned.set(use.id, linked.id);
+      continue;
+    }
+    const sameDay = sessions.filter((s) => s.gym_id === use.gym_id && s.session_date === use.used_on);
+    if (sameDay.length === 1) assigned.set(use.id, sameDay[0].id);
+  }
+  return assigned;
+}
+
+function membersWho(attendees: readonly SessionAttendee[], sessionId: string, status: AttendanceStatus): string[] {
+  return attendees.filter((a) => a.session_id === sessionId && a.status === status).map((a) => a.member_id);
+}
+
+/** Within a day: by start time, "time to be decided" last, then in the order planned. */
+function bySessionTime(a: PlanSession, b: PlanSession): number {
+  const [x, y] = [a.session, b.session];
+  if (x.start_time !== y.start_time) {
+    if (x.start_time === null) return 1;
+    if (y.start_time === null) return -1;
+    return x.start_time < y.start_time ? -1 : 1;
+  }
+  return x.created_at < y.created_at ? -1 : x.created_at > y.created_at ? 1 : 0;
+}
+
+/**
+ * Every day that has a session or a climb, with uses folded into the session
+ * they belong to (see `sessionOfUses`).
+ *
+ * The member filter keeps the sessions that member is Going or Interested
+ * for, or climbed at, and the climbs where that member was the one climbing.
+ * A session's status always comes from everyone's uses, so filtering never
+ * turns a climbed session into "not logged".
+ */
+export function buildPlan(input: {
+  uses: readonly CalendarUse[];
+  sessions: readonly Session[];
+  attendees: readonly SessionAttendee[];
+  today: ISODate;
+  /** A member id, or EVERYONE. */
+  memberId?: string;
+}): Map<ISODate, PlanDay> {
+  const { uses, sessions, attendees, today, memberId = EVERYONE } = input;
+  const assigned = sessionOfUses(uses, sessions);
+  const ordered = inLoggedOrder(uses);
+  const days = new Map<ISODate, PlanDay>();
+  const dayOf = (date: ISODate): PlanDay => {
+    let day = days.get(date);
+    if (!day) days.set(date, (day = { date, sessions: [], climbs: [] }));
+    return day;
+  };
+
+  for (const session of sessions) {
+    const own = ordered.filter((u) => assigned.get(u.id) === session.id);
+    const going = membersWho(attendees, session.id, 'going');
+    const interested = membersWho(attendees, session.id, 'interested');
+    const past = session.session_date < today;
+    const status: SessionStatus =
+      session.gym_id === null
+        ? past && going.length > 0
+          ? 'climbed'
+          : 'planned'
+        : own.length > 0
+          ? 'climbed'
+          : past
+            ? 'not-logged'
+            : 'planned';
+    const shown = usesClimbedBy(own, memberId);
+    if (memberId !== EVERYONE && !going.includes(memberId) && !interested.includes(memberId) && shown.length === 0) continue;
+    const climbers: Climber[] = [];
+    for (const use of shown) {
+      const climber = climbers.find((c) => c.memberId === use.used_by_id);
+      if (climber) climber.passes += use.pass_count;
+      else climbers.push({ memberId: use.used_by_id, passes: use.pass_count });
+    }
+    dayOf(session.session_date).sessions.push({
+      session,
+      status,
+      going,
+      interested,
+      declined: membersWho(attendees, session.id, 'declined'),
+      climbers,
+      useIds: shown.map((u) => u.id),
+    });
+  }
+
+  const loose = usesClimbedBy(uses.filter((u) => !assigned.has(u.id)), memberId);
+  for (const [date, climbs] of climbsByDay(loose)) dayOf(date).climbs = climbs;
+  for (const day of days.values()) day.sessions.sort(bySessionTime);
+  return days;
+}
+
+/** One dot (climbed) or ring (planned) under a day. `gymId` null = a one-time place, drawn grey. */
+export interface DayMark {
+  kind: 'climbed' | 'planned';
+  gymId: string | null;
+  /** The one-time place's name; null for a gym. */
+  placeName: string | null;
+  /** Unique within the day. */
+  key: string;
+}
+
+/**
+ * The names behind a day's marks of one kind, each once, for the day's
+ * accessible name. `gymName` turns a gym id into its name.
+ */
+export function markNames(marks: readonly DayMark[], kind: DayMark['kind'], gymName: (gymId: string) => string): string[] {
+  const names = marks.filter((m) => m.kind === kind).map((m) => (m.gymId === null ? (m.placeName ?? 'somewhere else') : gymName(m.gymId)));
+  return [...new Set(names)];
+}
+
+/**
+ * The marks under a day: a solid dot per gym climbed (and per one-time place
+ * that counts as climbed), then a ring per session still only planned,
+ * including a past one with nothing logged.
+ */
+export function dayMarks(day: PlanDay | undefined): DayMark[] {
+  if (!day) return [];
+  const marks: DayMark[] = [];
+  const climbedGyms = new Set<string>();
+  const climbedAt = (gymId: string) => {
+    if (climbedGyms.has(gymId)) return;
+    climbedGyms.add(gymId);
+    marks.push({ kind: 'climbed', gymId, placeName: null, key: `c-${gymId}` });
+  };
+  for (const s of day.sessions) {
+    if (s.status !== 'climbed') continue;
+    if (s.session.gym_id === null) marks.push({ kind: 'climbed', gymId: null, placeName: s.session.place_name, key: `c-${s.session.id}` });
+    else climbedAt(s.session.gym_id);
+  }
+  for (const gymId of gymsClimbed(day.climbs)) climbedAt(gymId);
+  for (const s of day.sessions) {
+    if (s.status === 'climbed') continue;
+    marks.push({ kind: 'planned', gymId: s.session.gym_id, placeName: s.session.place_name, key: `p-${s.session.id}` });
+  }
+  return marks;
+}
+
+/**
+ * Sessions from today onward that have not been climbed yet, soonest first,
+ * at most `limit`.
+ */
+export function upcomingSessions(plan: ReadonlyMap<ISODate, PlanDay>, today: ISODate, limit: number = 5): PlanSession[] {
+  return [...plan.values()]
+    .filter((day) => day.date >= today)
+    .sort((a, b) => (a.date < b.date ? -1 : 1))
+    .flatMap((day) => day.sessions.filter((s) => s.status === 'planned'))
+    .slice(0, limit);
+}
+
+/** "Going: Ana, Ben · Interested: Cho", or "Nobody has answered yet". `name` turns a member id into a name. */
+export function attendanceSummary(session: Pick<PlanSession, 'going' | 'interested'>, name: (memberId: string) => string): string {
+  const parts = [
+    session.going.length > 0 && `Going: ${session.going.map(name).join(', ')}`,
+    session.interested.length > 0 && `Interested: ${session.interested.map(name).join(', ')}`,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : 'Nobody has answered yet';
+}
+
+/** "2 going", "2 going · 1 interested", "no answers yet" */
+export function attendanceCount(session: Pick<PlanSession, 'going' | 'interested'>): string {
+  const parts = [
+    session.going.length > 0 && `${session.going.length} going`,
+    session.interested.length > 0 && `${session.interested.length} interested`,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : 'no answers yet';
 }

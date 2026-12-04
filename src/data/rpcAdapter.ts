@@ -1,4 +1,4 @@
-import type { Group, GroupData, Gym, Member, Outlet, Purchase, Repayment, Use } from '../core/ledger';
+import type { Group, GroupData, Gym, Member, Outlet, Purchase, Repayment, Session, Use } from '../core/ledger';
 import type { DataApi, RpcCaller } from './api';
 
 /**
@@ -17,11 +17,25 @@ export function createRpcAdapter(rpc: RpcCaller): DataApi {
   // send it, cannot reset a currency.
   const currencyArg = (currency: string | null | undefined) => (currency === undefined ? null : (currency ?? ''));
 
+  // The same convention for a gym's time zone and a use's session: "not sent"
+  // (null) keeps what is stored, a blank means none.
+  const keepOrSet = (value: string | null | undefined) => (value === undefined ? null : (value ?? ''));
+
   return {
-    createGroup: (name, memberNames, currency) =>
-      call<Group>('create_group', { p_name: name, p_member_names: memberNames, p_currency: currency ?? null }),
-    getGroupData: (token) => call<GroupData>('get_group_data', { p_token: token }),
+    createGroup: (name, memberNames, currency, timeZone) =>
+      call<Group>('create_group', {
+        p_name: name,
+        p_member_names: memberNames,
+        p_currency: currency ?? null,
+        p_time_zone: timeZone ?? null,
+      }),
+    // A database that has not had the sessions migration yet returns neither list.
+    getGroupData: async (token) => {
+      const data = await call<GroupData>('get_group_data', { p_token: token });
+      return { ...data, sessions: data.sessions ?? [], session_attendees: data.session_attendees ?? [] };
+    },
     setGroupCurrency: (token, currency) => call<Group>('set_group_currency', { p_token: token, p_currency: currency }),
+    setGroupTimeZone: (token, timeZone) => call<Group>('set_group_time_zone', { p_token: token, p_time_zone: timeZone }),
 
     saveMember: (token, m) =>
       call<Member>('save_member', { p_token: token, p_id: m.id ?? null, p_name: m.name, p_active: m.active ?? null }),
@@ -35,6 +49,7 @@ export function createRpcAdapter(rpc: RpcCaller): DataApi {
         p_default_validity_days: g.default_validity_days,
         p_color: g.color ?? null,
         p_currency: currencyArg(g.currency),
+        p_time_zone: keepOrSet(g.time_zone),
       }),
     deleteGym: remove('delete_gym'),
 
@@ -67,6 +82,7 @@ export function createRpcAdapter(rpc: RpcCaller): DataApi {
         p_used_on: u.used_on,
         p_pass_count: u.pass_count,
         p_note: u.note ?? null,
+        p_session_id: keepOrSet(u.session_id),
       }),
     deleteUse: remove('delete_use'),
 
@@ -81,5 +97,25 @@ export function createRpcAdapter(rpc: RpcCaller): DataApi {
         p_currency: currencyArg(r.currency),
       }),
     deleteRepayment: remove('delete_repayment'),
+
+    saveSession: (token, s) =>
+      call<Session>('save_session', {
+        p_token: token,
+        p_id: s.id ?? null,
+        p_gym_id: s.gym_id,
+        p_outlet_id: s.outlet_id,
+        p_place_name: s.place_name,
+        p_time_zone: s.time_zone,
+        p_session_date: s.session_date,
+        p_start_time: s.start_time,
+        p_end_time: s.end_time,
+        p_note: s.note,
+        p_created_by: s.created_by ?? null,
+        p_going: s.going ?? null,
+      }),
+    deleteSession: remove('delete_session'),
+    setAttendance: async (token, sessionId, memberId, status) => {
+      await rpc('set_session_attendance', { p_token: token, p_session_id: sessionId, p_member_id: memberId, p_status: status });
+    },
   };
 }

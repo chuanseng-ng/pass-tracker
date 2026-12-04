@@ -263,35 +263,166 @@ History, change the currency, and enter the prices again.
 
 History and the CSV export show each amount in its own currency.
 
-## Plan: climbing history
+## Plan: sessions and climbing history
 
-![Plan: a month calendar with a dot for each gym climbed](images/9-plan.png)
+![Plan: a month with rings for planned sessions and a dot for climbing, the chosen day's sessions, and what is next](images/10-plan-sessions.png)
 
-The **Plan** tab is a calendar of the days your group climbed. **For now it
-shows past climbing only**, taken from the uses already logged. Planning a
-session ahead of time is coming later; there is nothing to add or join here
-yet.
+The **Plan** tab is a calendar. It shows two things: the sessions your group
+has **planned**, and the days people **climbed**, taken from the uses already
+logged.
 
 - Weeks start on Monday. **‹** and **›** move a month back or forward, and
-  **Back to this month** returns to today. Today has a ring round it; the day
-  you have chosen is filled in. The grey days at the start and end belong to
-  the months either side.
-- Under a day there is **one dot per gym climbed that day**, in the gym's
-  colour. If more gyms were climbed than fit, you see the first two and
-  "+2" for the rest. Any logged use counts, including one by someone outside
-  the group. Buying passes does not.
-- **Tap a day** to see it underneath: one card per gym and outlet, marked
-  **CLIMBED**, with who climbed and how many passes they used. Tap a card to
-  open that entry and correct it. If the card covers more than one entry it
-  opens History instead.
+  **Back to this month** returns to today. Today has a ring round its number;
+  the day you have chosen is filled in. The grey days at the start and end
+  belong to the months either side.
+- Under a day, a **ring** is a planned session and a **solid dot** is climbing
+  that was logged, each in the gym's colour. There is one ring per session and
+  one dot per gym. If there are more than fit, you see the first two and "+2"
+  for the rest.
+- **Tap a day** to see it underneath: first its sessions, then anything
+  climbed that day outside a session.
+- **Next up** lists the next few sessions from today onward, soonest first.
 - **Last climbed** lists every gym the group has climbed at, with the date of
   the most recent visit and how long ago that was, most recent first.
-- The **Everyone** filter at the top narrows all of this to one person: only
-  the days, gyms and visits where that person was the one climbing (whoever's
-  pass it was).
+- The **Everyone** filter at the top narrows all of this to one person: the
+  sessions that person is Going to or Interested in, and the climbing where
+  that person was the one climbing (whoever's pass it was).
 
-The calendar goes by the date written on each use, so everyone sees a visit
-on the same day wherever they are.
+A day's climbing goes by the date written on each use, and a session sits on
+its own date at the place where it happens, so everyone sees them on the same
+day wherever they are.
+
+![Plan with nothing planned: a dot per gym climbed and the chosen day's entries](images/9-plan.png)
+
+Climbing that was not part of a session shows as one card per gym and outlet,
+marked **CLIMBED**, with who climbed and how many passes they used. Any logged
+use counts, including one by someone outside the group; buying passes does
+not. Tap a card to open that entry and correct it. If the card covers more
+than one entry it opens History instead.
+
+### Planning a session
+
+Tap **New session** at the top of Plan. It starts on the day you have chosen
+in the calendar.
+
+![New session: a one-time place in New York, with the time for someone in Singapore](images/12-new-session.png)
+
+1. **Gym**: pick one of your gyms, and its **Outlet** if it has any (or **Not
+   decided**). For a place that is not one of your gyms, see
+   [A one-time place](#a-one-time-place).
+2. **Date**.
+3. **Starts** and **Ends (optional)**. Leave the end blank if you don't know
+   it. If you have no time at all yet, tap **Just the day, time to be
+   decided**; you can add the time later with **Edit session**.
+4. **Note (optional)**: up to 200 characters, for example where to meet.
+5. **Who is going so far**: you are marked as going. Tap anyone else you
+   already know is coming; they can change it themselves later. Tap your own
+   name to take yourself off.
+
+Tap **Save session**. The session opens, and its day gets a ring on the
+calendar.
+
+**Several sessions on one day are fine**, including two at the same gym, for
+example a morning and an evening visit. Each has its own ring, its own card
+and its own answers.
+
+Anyone can **Edit session** or **Cancel session** from the session's screen.
+Cancelling removes the session and everyone's answers after asking you to
+confirm. Uses that were already logged for it are kept; they simply stop
+belonging to a session.
+
+### Answering: Going, Interested, Can't go
+
+Tap a session, on its day or under **Next up**, to open it.
+
+![A session: where and when, who is coming, your answer, and logging uses](images/11-session.png)
+
+Under **Your answer**, tap **Going**, **Interested** or **Can't go**. The
+answer is recorded for the name your phone is **Viewing as** (see
+[Opening the group](#opening-the-group-and-picking-your-name)), so each person
+answers on their own phone. Tap the same answer again to take it back.
+
+**Who is coming** lists everyone: **GOING**, **INTERESTED**, "can't go", or
+"no answer yet" for people who have not answered. For a session at a gym, the
+line underneath shows how many passes each person who is Going or Interested
+has left at that gym, so you can see whether someone needs to buy more.
+
+### A one-time place
+
+For a visit somewhere that is not one of your gyms, such as a gym you try
+while travelling, choose **Somewhere else** under **Gym**. Type the **Place
+name** and choose its **Time zone**.
+
+- The place is only for that session. It is **not added to your gyms** in
+  Settings.
+- It is shown in **grey**, because it has no gym colour.
+- **No passes can be logged for it.** Once its day has passed, it counts as
+  climbed for everyone marked Going, and its ring becomes a grey dot.
+
+If you expect to go back, add it as a gym in Settings instead.
+
+### Times and time zones
+
+A session's time is the **time on the clock at the place where it happens**.
+If you plan a 7:00 pm session at a gym in Tokyo, enter 7:00 pm.
+
+- The group has a home **time zone**, set in Settings. It starts as the time
+  zone of the phone that created the group.
+- A gym uses the group's time zone unless you give it **its own**, which is
+  what you do for a gym abroad (Settings, then the gym, then **Time zone**).
+- A one-time place has the time zone you chose for it.
+
+Times are always shown in the place's own time. When your phone is in a
+different time zone, the app also tells you what that is for you, for
+example:
+
+> 7:00 pm · Tokyo time
+> That is 6:00 pm for you in Singapore.
+
+If it is a different day for you, the date is included: "That is 8:00 am on
+Sunday 20 December for you in Singapore." The form shows the same line while
+you are choosing the time, so you can check it before saving. "For you" goes
+by your phone's own time zone setting, and daylight saving time is taken into
+account on both sides.
+
+A session with just the day has no time to convert. It stays on its date at
+the place.
+
+Changing the group's time zone, or a gym's, is always allowed. Nothing you
+entered changes, but existing session times at that gym are then read in the
+new zone, so they convert differently for people elsewhere.
+
+### Logging uses from a session
+
+From the day of a session at a gym, its screen has a **Log uses** list with
+everyone marked Going.
+
+1. Tap **Log use** beside a person. **Log a use** opens with the gym, outlet,
+   date and that person already filled in.
+2. Check **Whose pass** and the number of passes, and save.
+3. You come back to the session, and that person now shows "1 pass logged".
+   Tap that to correct the entry.
+
+A use logged this way **belongs to that session**. On Plan it is shown inside
+the session's card, which changes from **PLANNED** to **CLIMBED** and lists
+who climbed. This is what keeps a morning and an evening visit to the same gym
+apart.
+
+You can still log a use the ordinary way, from Home. If there is exactly one
+session at that gym on that day, the use is shown under it. If there are two
+or more, the app cannot tell which one it was for, so the use is shown as a
+separate CLIMBED card; log from the session's screen to avoid that.
+
+Everything else about a use is unchanged: it comes off the owner's balance and
+counts towards money owed in the same way, whether or not it belongs to a
+session.
+
+### What NOT LOGGED means
+
+A session at a gym whose day has passed with **no uses logged** stays on the
+calendar, still as a ring, with a **NOT LOGGED** stamp. It means the app does
+not know whether anyone climbed. Open it and either log a use for each person
+who climbed, or cancel the session if it did not happen.
 
 ## History: checking and correcting entries
 
@@ -323,7 +454,8 @@ purchase.
 - **Gyms**: tap a gym to change its name, its outlets, or its **default
   validity** (how many days a new batch lasts, used to fill in the expiry date
   on new purchases). Tap **Add a gym** for a new one. A gym or outlet that
-  already has entries can't be deleted.
+  already has entries can't be deleted, and neither can a gym that sessions
+  are planned at (cancel those sessions first).
 - **Gym colour**: each gym has a colour, shown as a dot beside its name here
   and used for its punch card, its button on the forms and its entries in
   History. It starts on **Automatic**: the app gives every gym a different
@@ -341,6 +473,12 @@ purchase.
 - **Currency** (under **Group**): the group's main currency. Choose another
   from the list to change it. It shows **LOCKED** once prices or repayments
   have been recorded in it, and can't be changed after that.
+- **Time zone** (under **Group**): the group's home time zone, used for the
+  times of planned sessions. Choose another from the list to change it; the
+  most likely ones come first. It is never locked. See
+  [Times and time zones](#times-and-time-zones).
+- **Gym time zone**: under **Time zone** on the gym's form. Leave it on
+  **Group time zone** for a local gym, or choose the zone of a gym abroad.
 - **Appearance** (under **This device**): choose **System**, **Light** or
   **Dark**. System follows your phone or computer's own light/dark setting and
   is the default. The choice is remembered on that device only, so everyone in
@@ -357,6 +495,9 @@ unless you change it; it is what your passes are usually paid in), and tap
 copy it and send it to the others. Keep it somewhere safe. There is no way to
 look it up again if everyone loses it.
 
+The new group's **time zone** is taken from the phone or computer you create
+it on. If that is not where the group climbs, change it in Settings.
+
 ## Current limits
 
 - Anyone with the link can view and edit everything. There are no individual
@@ -365,5 +506,9 @@ look it up again if everyone loses it.
 - Amounts in different currencies are never converted or added together, and
   a currency can't be changed once prices are recorded in it.
 - You need an internet connection to see or save entries.
-- The Plan calendar shows past climbing only. Planning sessions ahead is
-  coming later.
+- There are no notifications or reminders: nobody is told when a session is
+  planned, changed or cancelled, or when someone answers. Tell the group in
+  your usual chat.
+- A session can't be added to your phone's calendar from the app yet.
+- A session can't run past midnight: the end time has to be later on the same
+  day as the start.

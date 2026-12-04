@@ -1,7 +1,11 @@
-import { gymCurrencyLocked, mainCurrencyLocked, type GroupData } from '../core/ledger';
+import { gymCurrencyLocked, mainCurrencyLocked, type AttendanceStatus, type GroupData, type Session } from '../core/ledger';
 import { DEFAULT_CURRENCY, isCurrencyCode } from '../lib/currencies';
+import { isISODate } from '../lib/dates';
 import { isGymColorKey } from '../lib/gymColors';
-import { MAX_NOTE_LENGTH, type DataApi } from './api';
+import { DEFAULT_TIME_ZONE, isClockTime, isTimeZone } from '../lib/timezones';
+import { MAX_NOTE_LENGTH, MAX_PLACE_NAME_LENGTH, type DataApi } from './api';
+
+const ANSWERS: readonly AttendanceStatus[] = ['going', 'interested', 'declined'];
 
 /**
  * DEVELOPMENT AND TESTS ONLY.
@@ -52,6 +56,10 @@ export function createLocalAdapter(storage?: KeyValueStore): DataApi {
     const db = load();
     const data = db.groups[token];
     if (!data) throw new Error('Unknown group link');
+    // A group stored by an earlier version of the app has no sessions yet.
+    data.sessions ??= [];
+    data.session_attendees ??= [];
+    data.group.time_zone ??= DEFAULT_TIME_ZONE;
     const result = fn(data);
     save(db);
     return structuredClone(result);
@@ -93,12 +101,33 @@ export function createLocalAdapter(storage?: KeyValueStore): DataApi {
     return code;
   }
 
+  /** Same rule as the database: trimmed, blank means none, anything else must be a known IANA zone. */
+  function timeZoneName(value: string | null | undefined): string | null {
+    const name = value?.trim() || null;
+    if (name !== null && !isTimeZone(name)) throw new Error('Unknown time zone: use a name like Asia/Singapore');
+    return name;
+  }
+
+  /** "19:00" (or the "19:00:00" a database would send) as "19:00"; null stays null. */
+  function clockTime(value: string | null, what: string): string | null {
+    if (value === null || value === '') return null;
+    if (!isClockTime(value)) throw new Error(`${what} time must look like 19:00`);
+    return value.slice(0, 5);
+  }
+
   return {
-    async createGroup(name, memberNames, currency) {
+    async createGroup(name, memberNames, currency, timeZone) {
       const db = load();
       const id = uuid();
       const token = (uuid() + uuid()).replace(/-/g, '');
-      const group = { id, name: requireName(name, 'Group'), share_token: token, currency: currencyCode(currency) ?? DEFAULT_CURRENCY };
+      const group = {
+        id,
+        name: requireName(name, 'Group'),
+        share_token: token,
+        currency: currencyCode(currency) ?? DEFAULT_CURRENCY,
+        // Like the database: a zone this device does not know falls back instead of failing.
+        time_zone: isTimeZone(timeZone?.trim()) ? timeZone.trim() : DEFAULT_TIME_ZONE,
+      };
       db.groups[token] = {
         group,
         members: memberNames
@@ -110,9 +139,20 @@ export function createLocalAdapter(storage?: KeyValueStore): DataApi {
         purchases: [],
         uses: [],
         repayments: [],
+        sessions: [],
+        session_attendees: [],
       };
       save(db);
       return structuredClone(group);
+    },
+
+    async setGroupTimeZone(token, timeZone) {
+      return withGroup(token, (data) => {
+        const name = timeZoneName(timeZone);
+        if (name === null) throw new Error('Unknown time zone: use a name like Asia/Singapore');
+        data.group.time_zone = name;
+        return data.group;
+      });
     },
 
     async getGroupData(token) {
@@ -157,6 +197,9 @@ export function createLocalAdapter(storage?: KeyValueStore): DataApi {
           data.repayments.some((r) => r.from_member_id === id || r.to_member_id === id);
         if (used) throw new Error('This member has entries and cannot be deleted');
         removeFrom(data.members, id, 'Member');
+        // Like the database: their answers go, and sessions they planned stay with no creator.
+        data.session_attendees = data.session_attendees.filter((a) => a.member_id !== id);
+        for (const s of data.sessions) if (s.created_by === id) s.created_by = null;
       });
     },
 
@@ -171,6 +214,8 @@ export function createLocalAdapter(storage?: KeyValueStore): DataApi {
         if (color !== null && !isGymColorKey(color)) throw new Error('Unknown gym colour');
         // Left out = keep (or none for a new gym); null or blank = the group's main currency.
         const currency = currencyCode(input.currency);
+        // Left out = keep (or none for a new gym); null or blank = the group's time zone.
+        const timeZone = timeZoneName(input.time_zone);
         if (input.id) {
           const row = find(data.gyms, input.id, 'Gym');
           if (input.currency !== undefined && currency !== (row.currency ?? null)) {
@@ -180,12 +225,13 @@ export function createLocalAdapter(storage?: KeyValueStore): DataApi {
             }
             row.currency = currency;
           }
+          if (input.time_zone !== undefined) row.time_zone = timeZone;
           row.name = name;
           row.default_validity_days = days;
           row.color = color;
           return row;
         }
-        const row = { id: uuid(), group_id: data.group.id, name, default_validity_days: days, color, currency };
+        const row = { id: uuid(), group_id: data.group.id, name, default_validity_days: days, color, currency, time_zone: timeZone };
         data.gyms.push(row);
         return row;
       });
@@ -195,6 +241,7 @@ export function createLocalAdapter(storage?: KeyValueStore): DataApi {
         if (data.purchases.some((p) => p.gym_id === id) || data.uses.some((u) => u.gym_id === id)) {
           throw new Error('This gym has entries and cannot be deleted');
         }
+        if (data.sessions.some((s) => s.gym_id === id)) throw new Error('This gym has planned sessions and cannot be deleted');
         removeFrom(data.gyms, id, 'Gym');
         data.outlets = data.outlets.filter((o) => o.gym_id !== id);
       });
@@ -222,6 +269,8 @@ export function createLocalAdapter(storage?: KeyValueStore): DataApi {
           throw new Error('This outlet has entries and cannot be deleted');
         }
         removeFrom(data.outlets, id, 'Outlet');
+        // Like the database: a session there stays at the gym, with no outlet.
+        for (const s of data.sessions) if (s.outlet_id === id) s.outlet_id = null;
       });
     },
 
@@ -252,10 +301,19 @@ export function createLocalAdapter(storage?: KeyValueStore): DataApi {
         // Same rules as the database: trimmed, blank means none, limited length.
         const note = input.note?.trim() || null;
         if (note !== null && note.length > MAX_NOTE_LENGTH) throw new Error(`Comment is longer than ${MAX_NOTE_LENGTH} characters`);
-        const { id, ...rest } = input;
+        const { id, session_id: wanted, ...rest } = input;
+        // Same rule as the database: a use can only belong to a session at its own gym.
+        if (wanted && !data.sessions.some((s) => s.id === wanted && s.gym_id === input.gym_id)) {
+          throw new Error('Session not found at this gym');
+        }
         const fields = { ...rest, note };
-        if (id) return Object.assign(find(data.uses, id, 'Use'), fields);
-        const row = { id: uuid(), group_id: data.group.id, ...fields, created_at: now() };
+        if (id) {
+          const existing = find(data.uses, id, 'Use');
+          // Left out = keep, unless the use moves to another gym, which takes it out of its session.
+          const session_id = wanted !== undefined ? wanted : existing.gym_id === input.gym_id ? (existing.session_id ?? null) : null;
+          return Object.assign(existing, fields, { session_id });
+        }
+        const row = { id: uuid(), group_id: data.group.id, ...fields, session_id: wanted ?? null, created_at: now() };
         data.uses.push(row);
         return row;
       });
@@ -285,6 +343,76 @@ export function createLocalAdapter(storage?: KeyValueStore): DataApi {
     },
     async deleteRepayment(token, id) {
       withGroup(token, (data) => removeFrom(data.repayments, id, 'Repayment'));
+    },
+
+    // The same rules, in the same order, as save_session in the database.
+    async saveSession(token, input) {
+      return withGroup(token, (data) => {
+        const place = input.place_name?.trim() || null;
+        if ((input.gym_id === null) === (place === null)) throw new Error('A session needs a gym or a place name, not both');
+        if (place !== null && place.length > MAX_PLACE_NAME_LENGTH) {
+          throw new Error(`Place name is longer than ${MAX_PLACE_NAME_LENGTH} characters`);
+        }
+        if (!isISODate(input.session_date)) throw new Error('A session needs a date');
+        const start = clockTime(input.start_time, 'Start');
+        const end = clockTime(input.end_time, 'End');
+        if (end !== null && start === null) throw new Error('An end time needs a start time');
+        if (end !== null && start !== null && end <= start) throw new Error('The end time must be after the start time');
+        const note = input.note?.trim() || null;
+        if (note !== null && note.length > MAX_NOTE_LENGTH) throw new Error(`Note is longer than ${MAX_NOTE_LENGTH} characters`);
+        // A zone is only kept for a one-time place; a gym session uses the gym's.
+        const timeZone = place !== null ? timeZoneName(input.time_zone) : null;
+        if (input.gym_id !== null) find(data.gyms, input.gym_id, 'Gym');
+        if (input.outlet_id !== null) {
+          if (input.gym_id === null) throw new Error('A one-time place cannot have an outlet');
+          if (find(data.outlets, input.outlet_id, 'Outlet').gym_id !== input.gym_id) throw new Error('Outlet belongs to a different gym');
+        }
+        const fields = {
+          gym_id: input.gym_id,
+          outlet_id: input.outlet_id,
+          place_name: place,
+          time_zone: timeZone,
+          session_date: input.session_date,
+          start_time: start,
+          end_time: end,
+          note,
+        };
+        if (input.id) {
+          const existing = find(data.sessions, input.id, 'Session');
+          if (existing.gym_id !== input.gym_id && data.uses.some((u) => u.session_id === existing.id)) {
+            throw new Error('Session gym is locked: uses are already logged for this session');
+          }
+          // Who planned it and who answered are not touched by an edit.
+          return Object.assign(existing, fields);
+        }
+        const creator = input.created_by ?? null;
+        if (creator !== null) find(data.members, creator, 'Member');
+        const going = [...new Set(input.going ?? (creator ? [creator] : []))];
+        for (const memberId of going) find(data.members, memberId, 'Member');
+        const row: Session = { id: uuid(), group_id: data.group.id, ...fields, created_by: creator, created_at: now() };
+        data.sessions.push(row);
+        for (const memberId of going) data.session_attendees.push({ session_id: row.id, member_id: memberId, status: 'going' });
+        return row;
+      });
+    },
+    async deleteSession(token, id) {
+      withGroup(token, (data) => {
+        removeFrom(data.sessions, id, 'Session');
+        data.session_attendees = data.session_attendees.filter((a) => a.session_id !== id);
+        // Uses logged from it stay, unlinked.
+        for (const u of data.uses) if (u.session_id === id) u.session_id = null;
+      });
+    },
+    async setAttendance(token, sessionId, memberId, status) {
+      withGroup(token, (data) => {
+        find(data.sessions, sessionId, 'Session');
+        find(data.members, memberId, 'Member');
+        if (status !== null && !ANSWERS.includes(status)) throw new Error('An answer must be going, interested or declined');
+        const existing = data.session_attendees.find((a) => a.session_id === sessionId && a.member_id === memberId);
+        if (status === null) data.session_attendees = data.session_attendees.filter((a) => a !== existing);
+        else if (existing) existing.status = status;
+        else data.session_attendees.push({ session_id: sessionId, member_id: memberId, status });
+      });
     },
   };
 }

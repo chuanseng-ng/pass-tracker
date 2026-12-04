@@ -8,6 +8,8 @@ import { Overview } from './screens/Overview';
 import { Plan } from './screens/Plan';
 import { PurchaseForm } from './screens/PurchaseForm';
 import { RepaymentForm } from './screens/RepaymentForm';
+import { SessionScreen } from './screens/Session';
+import { SessionForm } from './screens/SessionForm';
 import { Settings } from './screens/Settings';
 import { Settle } from './screens/Settle';
 import { UseForm } from './screens/UseForm';
@@ -25,6 +27,9 @@ function GroupRoutes({ api }: { api: DataApi }) {
         <Route path="purchase" element={<PurchaseForm />} />
         <Route path="purchase/:id" element={<PurchaseForm />} />
         <Route path="plan" element={<Plan />} />
+        <Route path="plan/new" element={<SessionForm />} />
+        <Route path="plan/session/:id" element={<SessionScreen />} />
+        <Route path="plan/session/:id/edit" element={<SessionForm />} />
         <Route path="history" element={<History />} />
         <Route path="settle" element={<Settle />} />
         <Route path="repay" element={<RepaymentForm />} />

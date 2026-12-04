@@ -37,6 +37,10 @@ $$;
 create temp table t (k text primary key, v text) on commit drop;
 grant all on t to anon;
 
+-- Shorthand for a value remembered in t.
+create function pg_temp.v(p_k text) returns text
+language sql as $$ select v from t where k = p_k $$;
+
 -- Everything below runs as the anonymous API role, like the browser does.
 set local role anon;
 
@@ -48,6 +52,11 @@ select pg_temp.expect_error('select count(*) from public.outlets', 'anon cannot 
 select pg_temp.expect_error('select count(*) from public.purchases', 'anon cannot select purchases');
 select pg_temp.expect_error('select count(*) from public.uses', 'anon cannot select uses');
 select pg_temp.expect_error('select count(*) from public.repayments', 'anon cannot select repayments');
+select pg_temp.expect_error('select count(*) from public.sessions', 'anon cannot select sessions');
+select pg_temp.expect_error('select count(*) from public.session_attendees', 'anon cannot select session_attendees');
+select pg_temp.expect_error('delete from public.sessions', 'anon cannot delete sessions');
+select pg_temp.expect_error(
+  $$update public.session_attendees set status = 'going'$$, 'anon cannot update session_attendees');
 select pg_temp.expect_error(
   $$insert into public.groups (name, share_token) values ('x', repeat('a', 64))$$, 'anon cannot insert groups');
 select pg_temp.expect_error('update public.purchases set pass_count = 1', 'anon cannot update purchases');
@@ -521,6 +530,444 @@ select pg_temp.check_true(
   and (select count(*) = 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'save_repayment'),
   'only one save_gym and one save_repayment exist (the old signatures were dropped)');
 
+-- 7d. Time zones. (Every create_group and save_gym call above uses an older
+-- argument list with no time zone, which must keep working for phones still
+-- running the previous version of the app.)
+select pg_temp.check_true(
+  public.get_group_data(pg_temp.v('tok_a')) -> 'group' ->> 'time_zone' = 'Asia/Singapore'
+  and public.get_group_data(pg_temp.v('tok_c')) -> 'group' ->> 'time_zone' = 'Asia/Singapore',
+  'a group created with an older argument list gets Asia/Singapore, and get_group_data returns it');
+insert into t select 'tok_z', public.create_group('Test group Z', array['Kai', 'Lin'], 'SGD', ' asia/tokyo ') ->> 'share_token';
+select pg_temp.check_true(
+  public.get_group_data(pg_temp.v('tok_z')) -> 'group' ->> 'time_zone' = 'Asia/Tokyo',
+  'a group can be created with a time zone, stored the way PostgreSQL spells it');
+select pg_temp.check_true(
+  public.create_group('Test group Y', array['Moe'], 'SGD', 'Mars/Olympus') ->> 'time_zone' = 'Asia/Singapore'
+  and public.create_group('Test group X', array['Ned'], 'SGD', '  ') ->> 'time_zone' = 'Asia/Singapore'
+  and public.create_group('Test group W', array['Oli'], 'SGD', null) ->> 'time_zone' = 'Asia/Singapore',
+  'a missing, blank or unknown time zone at creation falls back to Asia/Singapore');
+select pg_temp.check_true(
+  (select count(*) = 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'create_group'),
+  'still only one create_group exists');
+
+-- (get_group_data is STABLE, so it is always asked in a statement of its own,
+-- after the change it is checking.)
+select pg_temp.check_true(
+  public.set_group_time_zone(pg_temp.v('tok_c'), 'Europe/London') ->> 'time_zone' = 'Europe/London',
+  'the group time zone can be changed');
+select pg_temp.check_true(
+  public.get_group_data(pg_temp.v('tok_c')) -> 'group' ->> 'time_zone' = 'Europe/London',
+  'get_group_data returns the new group time zone');
+select pg_temp.check_true(
+  public.set_group_time_zone(pg_temp.v('tok_c'), 'utc') ->> 'time_zone' = 'UTC'
+  and public.set_group_time_zone(pg_temp.v('tok_c'), 'Asia/Kolkata') ->> 'time_zone' = 'Asia/Kolkata',
+  'UTC and a half-hour zone are accepted, and it can be changed again (no lock)');
+select pg_temp.expect_error(
+  format($$select public.set_group_time_zone(%L, 'Singapore time')$$, pg_temp.v('tok_c')),
+  'an unknown group time zone is rejected');
+select pg_temp.expect_error(
+  format($$select public.set_group_time_zone(%L, 'posix/Asia/Tokyo')$$, pg_temp.v('tok_c')),
+  'a posix/ alias is not accepted as a time zone');
+select pg_temp.expect_error(
+  format($$select public.set_group_time_zone(%L, null)$$, pg_temp.v('tok_c')), 'a missing group time zone is rejected');
+select pg_temp.expect_error(
+  $$select public.set_group_time_zone('not-a-real-token', 'Asia/Tokyo')$$, 'unknown token cannot change a time zone');
+select pg_temp.check_true(
+  public.get_group_data(pg_temp.v('tok_c')) -> 'group' ->> 'time_zone' = 'Asia/Kolkata'
+  and public.get_group_data(pg_temp.v('tok_a')) -> 'group' ->> 'time_zone' = 'Asia/Singapore',
+  'a rejected change leaves the zone as it was, and other groups'' zones are untouched');
+select public.set_group_time_zone(pg_temp.v('tok_c'), 'Asia/Singapore');
+
+select pg_temp.check_true(
+  (select count(*) = 3 and bool_and(y ->> 'time_zone' is null and (y::jsonb ? 'time_zone'))
+   from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'gyms') y),
+  'gyms saved with older argument lists use the group time zone: get_group_data returns time_zone as null');
+select pg_temp.check_true(
+  public.save_gym(pg_temp.v('tok_c'), pg_temp.v('gym_jp')::uuid, 'Tokyo Wall', null, null, 'JPY', ' asia/tokyo ')
+    ->> 'time_zone' = 'Asia/Tokyo',
+  'a gym can be given its own time zone, stored the way PostgreSQL spells it');
+select pg_temp.check_true(
+  (select count(*) = 1 from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'gyms') y
+   where y ->> 'id' = pg_temp.v('gym_jp') and y ->> 'time_zone' = 'Asia/Tokyo'),
+  'get_group_data returns the gym time zone');
+select pg_temp.check_true(
+  public.save_gym(pg_temp.v('tok_c'), pg_temp.v('gym_jp')::uuid, 'Tokyo Wall', null) ->> 'time_zone' = 'Asia/Tokyo'
+  and public.save_gym(pg_temp.v('tok_c'), pg_temp.v('gym_jp')::uuid, 'Tokyo Wall', null, 'red') ->> 'time_zone' = 'Asia/Tokyo'
+  and public.save_gym(pg_temp.v('tok_c'), pg_temp.v('gym_jp')::uuid, 'Tokyo Wall', null, null, 'JPY') ->> 'time_zone' = 'Asia/Tokyo',
+  'saving a gym with each older argument list keeps its time zone (an old phone cannot reset it)');
+select pg_temp.expect_error(
+  format($$select public.save_gym(%L, %L, 'Tokyo Wall', null, null, 'JPY', 'Tokyo')$$, pg_temp.v('tok_c'), pg_temp.v('gym_jp')),
+  'an unknown gym time zone is rejected');
+select pg_temp.expect_error(
+  format($$select public.save_gym(%L, %L, 'Tokyo Wall', null, null, 'JPY', 'Asia/Seoul')$$, pg_temp.v('tok_a'), pg_temp.v('gym_jp')),
+  'cannot change the time zone of another group''s gym');
+insert into t select 'gym_uk',
+  public.save_gym(pg_temp.v('tok_c'), null, 'London Wall', null, null, null, 'Europe/London') ->> 'id';
+select pg_temp.check_true(
+  public.save_gym(pg_temp.v('tok_c'), pg_temp.v('gym_uk')::uuid, 'London Wall', null, null, null, '') ->> 'time_zone' is null,
+  'a new gym can be created with a time zone, and a blank one puts it back on the group time zone');
+select public.delete_gym(pg_temp.v('tok_c'), pg_temp.v('gym_uk')::uuid);
+select pg_temp.check_true(
+  (select count(*) = 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'save_gym'),
+  'still only one save_gym exists');
+
+-- 7e. Sessions. Group C: Eli and Fay, Home Wall (given an outlet here), Side
+-- Wall and Tokyo Wall. Group Z (Kai, Lin) and group B (Dee) are the outsiders.
+insert into t
+select 'kai', m ->> 'id' from json_array_elements(public.get_group_data(pg_temp.v('tok_z')) -> 'members') m
+where m ->> 'name' = 'Kai';
+insert into t select 'gym_z', public.save_gym(pg_temp.v('tok_z'), null, 'Zed Wall', null) ->> 'id';
+insert into t select 'outlet_home',
+  public.save_outlet(pg_temp.v('tok_c'), null, pg_temp.v('gym_home')::uuid, 'North') ->> 'id';
+insert into t select 'outlet_side',
+  public.save_outlet(pg_temp.v('tok_c'), null, pg_temp.v('gym_old5')::uuid, 'South') ->> 'id';
+
+insert into t select 's_timed', public.save_session(
+  pg_temp.v('tok_c'), null, pg_temp.v('gym_home')::uuid, pg_temp.v('outlet_home')::uuid, null, null,
+  date '2030-04-06', '19:00', '21:30', '  Dinner after  ', pg_temp.v('eli')::uuid) ->> 'id';
+select pg_temp.check_true(
+  (select count(*) = 1 from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'sessions') s
+   where s ->> 'id' = pg_temp.v('s_timed') and s ->> 'gym_id' = pg_temp.v('gym_home')
+     and s ->> 'outlet_id' = pg_temp.v('outlet_home') and s ->> 'place_name' is null and s ->> 'time_zone' is null
+     and s ->> 'session_date' = '2030-04-06' and s ->> 'start_time' = '19:00' and s ->> 'end_time' = '21:30'
+     and s ->> 'note' = 'Dinner after' and s ->> 'created_by' = pg_temp.v('eli')),
+  'a timed session at a gym and outlet is stored, with times as HH:MM and a trimmed note');
+select pg_temp.check_true(
+  (select count(*) = 1 and bool_and(a ->> 'member_id' = pg_temp.v('eli') and a ->> 'status' = 'going')
+   from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'session_attendees') a
+   where a ->> 'session_id' = pg_temp.v('s_timed')),
+  'the creator is marked going by default');
+
+insert into t select 's_day', public.save_session(
+  pg_temp.v('tok_c'), null, pg_temp.v('gym_home')::uuid, null, null, null,
+  date '2030-04-06', null, null, null, null, array[pg_temp.v('fay'), pg_temp.v('eli'), pg_temp.v('fay')]::uuid[]) ->> 'id';
+select pg_temp.check_true(
+  (select count(*) = 1 from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'sessions') s
+   where s ->> 'id' = pg_temp.v('s_day') and s ->> 'start_time' is null and s ->> 'end_time' is null
+     and s ->> 'note' is null and s ->> 'created_by' is null and s ->> 'outlet_id' is null),
+  'a session can be saved with just the day, and a second one on the same day at the same gym is allowed');
+select pg_temp.check_true(
+  (select count(*) = 2 and bool_and(a ->> 'status' = 'going')
+   from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'session_attendees') a
+   where a ->> 'session_id' = pg_temp.v('s_day')),
+  'members named as going are marked going, each once');
+select pg_temp.check_true(
+  public.save_session(
+    pg_temp.v('tok_c'), null, pg_temp.v('gym_home')::uuid, null, null, null,
+    date '2030-04-07', '08:00', null, null, pg_temp.v('eli')::uuid, array[]::uuid[]) ->> 'end_time' is null,
+  'a session can have a start time and no end time');
+select pg_temp.check_true(
+  (select json_array_length(public.get_group_data(pg_temp.v('tok_c')) -> 'session_attendees') = 3),
+  'an empty going list marks nobody, not even the creator');
+
+insert into t select 's_place', public.save_session(
+  pg_temp.v('tok_c'), null, null, null, '  Seoul Rock  ', 'asia/seoul',
+  date '2030-04-10', '10:00', '12:00', null, pg_temp.v('fay')::uuid) ->> 'id';
+select pg_temp.check_true(
+  (select count(*) = 1 from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'sessions') s
+   where s ->> 'id' = pg_temp.v('s_place') and s ->> 'gym_id' is null and s ->> 'place_name' = 'Seoul Rock'
+     and s ->> 'time_zone' = 'Asia/Seoul'),
+  'a session at a one-time place is stored with its trimmed name and its own time zone');
+select pg_temp.check_true(
+  public.save_session(
+    pg_temp.v('tok_c'), null, null, null, 'Somewhere', '', date '2030-04-11', null, null, null) ->> 'time_zone' is null,
+  'a one-time place with no time zone uses the group''s, and the creator arguments can be left out');
+select pg_temp.check_true(
+  public.save_session(
+    pg_temp.v('tok_c'), null, pg_temp.v('gym_jp')::uuid, null, null, 'Asia/Seoul', date '2030-04-12', null, null, null)
+    ->> 'time_zone' is null,
+  'a time zone sent for a gym session is ignored: the gym''s zone applies');
+select pg_temp.check_true(
+  (select json_array_length(d -> 'sessions') = 6 from public.get_group_data(pg_temp.v('tok_c')) d)
+  and (select json_array_length(d -> 'sessions') = 0 and json_array_length(d -> 'session_attendees') = 0
+       from public.get_group_data(pg_temp.v('tok_z')) d),
+  'get_group_data returns the group''s sessions, and another group sees none of them');
+select pg_temp.check_true(
+  (select json_agg(s ->> 'id')::text from (
+     select s from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'sessions') s limit 2) x)
+  = format('["%s", "%s"]', pg_temp.v('s_timed'), pg_temp.v('s_day')),
+  'sessions come back by date, then start time with "time to be decided" last');
+
+-- Rules.
+select pg_temp.expect_error(
+  format($$select public.save_session(%L, null, %L, null, 'Seoul Rock', null, date '2030-04-10', null, null, null)$$,
+    pg_temp.v('tok_c'), pg_temp.v('gym_home')),
+  'a session cannot have both a gym and a place name');
+select pg_temp.expect_error(
+  format($$select public.save_session(%L, null, null, null, '   ', null, date '2030-04-10', null, null, null)$$, pg_temp.v('tok_c')),
+  'a session needs a gym or a place name');
+select pg_temp.expect_error(
+  format($$select public.save_session(%L, null, null, null, %L, null, date '2030-04-10', null, null, null)$$,
+    pg_temp.v('tok_c'), repeat('x', 61)),
+  'a place name longer than 60 characters is rejected');
+select pg_temp.expect_error(
+  format($$select public.save_session(%L, null, %L, null, null, null, null, null, null, null)$$, pg_temp.v('tok_c'), pg_temp.v('gym_home')),
+  'a session needs a date');
+select pg_temp.expect_error(
+  format($$select public.save_session(%L, null, %L, null, null, null, date '2030-04-10', null, '21:00', null)$$,
+    pg_temp.v('tok_c'), pg_temp.v('gym_home')),
+  'an end time without a start time is rejected');
+select pg_temp.expect_error(
+  format($$select public.save_session(%L, null, %L, null, null, null, date '2030-04-10', '19:00', '18:59', null)$$,
+    pg_temp.v('tok_c'), pg_temp.v('gym_home')),
+  'an end time before the start time is rejected');
+select pg_temp.expect_error(
+  format($$select public.save_session(%L, null, %L, null, null, null, date '2030-04-10', '19:00', '19:00', null)$$,
+    pg_temp.v('tok_c'), pg_temp.v('gym_home')),
+  'an end time equal to the start time is rejected');
+select pg_temp.expect_error(
+  format($$select public.save_session(%L, null, %L, null, null, null, date '2030-04-10', null, null, %L)$$,
+    pg_temp.v('tok_c'), pg_temp.v('gym_home'), repeat('x', 201)),
+  'a session note longer than 200 characters is rejected');
+select pg_temp.check_true(
+  public.save_session(
+    pg_temp.v('tok_c'), pg_temp.v('s_day')::uuid, pg_temp.v('gym_home')::uuid, null, null, null,
+    date '2030-04-06', null, null, repeat('x', 200)) ->> 'note' = repeat('x', 200),
+  'a session note of exactly 200 characters is accepted');
+select pg_temp.expect_error(
+  format($$select public.save_session(%L, null, null, null, 'Seoul Rock', 'Korea', date '2030-04-10', null, null, null)$$, pg_temp.v('tok_c')),
+  'an unknown time zone for a one-time place is rejected');
+select pg_temp.expect_error(
+  format($$select public.save_session(%L, null, %L, %L, null, null, date '2030-04-10', null, null, null)$$,
+    pg_temp.v('tok_c'), pg_temp.v('gym_home'), pg_temp.v('outlet_side')),
+  'a session cannot use an outlet of a different gym');
+select pg_temp.expect_error(
+  format($$select public.save_session(%L, null, null, %L, 'Seoul Rock', null, date '2030-04-10', null, null, null)$$,
+    pg_temp.v('tok_c'), pg_temp.v('outlet_home')),
+  'a one-time place cannot have an outlet');
+
+-- Nothing crosses groups.
+select pg_temp.expect_error(
+  $$select public.save_session('not-a-real-token', null, null, null, 'X', null, date '2030-04-10', null, null, null)$$,
+  'unknown token cannot plan a session');
+select pg_temp.expect_error(
+  format($$select public.save_session(%L, null, %L, null, null, null, date '2030-04-10', null, null, null)$$,
+    pg_temp.v('tok_c'), pg_temp.v('gym_z')),
+  'a session cannot use another group''s gym');
+select pg_temp.expect_error(
+  format($$select public.save_session(%L, null, %L, null, null, null, date '2030-04-10', null, null, null, %L)$$,
+    pg_temp.v('tok_c'), pg_temp.v('gym_home'), pg_temp.v('kai')),
+  'a session cannot be created by another group''s member');
+select pg_temp.expect_error(
+  format($$select public.save_session(%L, null, %L, null, null, null, date '2030-04-10', null, null, null, %L, array[%L]::uuid[])$$,
+    pg_temp.v('tok_c'), pg_temp.v('gym_home'), pg_temp.v('eli'), pg_temp.v('kai')),
+  'another group''s member cannot be marked going when a session is created');
+select pg_temp.expect_error(
+  format($$select public.save_session(%L, %L, %L, null, null, null, date '2030-04-06', '07:00', null, 'Hacked')$$,
+    pg_temp.v('tok_z'), pg_temp.v('s_timed'), pg_temp.v('gym_z')),
+  'cannot edit another group''s session');
+select pg_temp.expect_error(
+  format($$select public.delete_session(%L, %L)$$, pg_temp.v('tok_z'), pg_temp.v('s_timed')),
+  'cannot delete another group''s session');
+select pg_temp.expect_error(
+  format($$select public.set_session_attendance(%L, %L, %L, 'going')$$, pg_temp.v('tok_z'), pg_temp.v('s_timed'), pg_temp.v('kai')),
+  'cannot answer on another group''s session, even as your own member');
+select pg_temp.expect_error(
+  format($$select public.set_session_attendance(%L, %L, %L, 'going')$$, pg_temp.v('tok_c'), pg_temp.v('s_timed'), pg_temp.v('kai')),
+  'another group''s member cannot be given an answer on this group''s session');
+select pg_temp.expect_error(
+  format($$select public.set_session_attendance(%L, %L, %L, null)$$, pg_temp.v('tok_z'), pg_temp.v('s_timed'), pg_temp.v('eli')),
+  'another group''s link cannot clear an answer');
+select pg_temp.check_true(
+  (select count(*) = 1 from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'sessions') s
+   where s ->> 'id' = pg_temp.v('s_timed') and s ->> 'start_time' = '19:00' and s ->> 'note' = 'Dinner after')
+  and (select count(*) = 1 from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'session_attendees') a
+       where a ->> 'session_id' = pg_temp.v('s_timed')),
+  'the rejected cross-group calls changed nothing');
+
+-- Editing.
+select pg_temp.check_true(
+  (select r ->> 'start_time' = '18:30' and r ->> 'end_time' is null and r ->> 'session_date' = '2030-04-05'
+      and r ->> 'outlet_id' is null and r ->> 'created_by' = pg_temp.v('eli')
+   from public.save_session(
+     pg_temp.v('tok_c'), pg_temp.v('s_timed')::uuid, pg_temp.v('gym_home')::uuid, null, null, null,
+     date '2030-04-05', '18:30', null, 'Dinner after', pg_temp.v('fay')::uuid, array[pg_temp.v('fay')]::uuid[]) r),
+  'a session can be edited, and editing keeps who created it');
+select pg_temp.check_true(
+  (select count(*) = 1 and bool_and(a ->> 'member_id' = pg_temp.v('eli'))
+   from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'session_attendees') a
+   where a ->> 'session_id' = pg_temp.v('s_timed')),
+  'editing a session does not touch the answers, whatever going list is sent');
+select pg_temp.check_true(
+  (select r ->> 'gym_id' is null and r ->> 'place_name' = 'Busan Rock' and r ->> 'time_zone' = 'Asia/Seoul'
+   from public.save_session(
+     pg_temp.v('tok_c'), pg_temp.v('s_day')::uuid, null, null, 'Busan Rock', 'Asia/Seoul', date '2030-04-06', null, null, null) r)
+  and (select r ->> 'gym_id' = pg_temp.v('gym_home') and r ->> 'place_name' is null and r ->> 'time_zone' is null
+       from public.save_session(
+         pg_temp.v('tok_c'), pg_temp.v('s_day')::uuid, pg_temp.v('gym_home')::uuid, null, null, null, date '2030-04-06', null, null, null) r),
+  'a session with no uses logged can be moved to a one-time place and back to a gym');
+select pg_temp.expect_error(
+  format($$select public.save_session(%L, %L, null, null, 'X', null, date '2030-04-06', null, null, null)$$,
+    pg_temp.v('tok_c'), gen_random_uuid()),
+  'editing a missing session reports it');
+
+-- 7f. Answers: going, interested, declined, or none.
+select pg_temp.check_true(
+  public.set_session_attendance(pg_temp.v('tok_c'), pg_temp.v('s_timed')::uuid, pg_temp.v('fay')::uuid, ' Interested ')
+    ->> 'status' = 'interested',
+  'a member can answer interested');
+select pg_temp.check_true(
+  public.set_session_attendance(pg_temp.v('tok_c'), pg_temp.v('s_timed')::uuid, pg_temp.v('fay')::uuid, 'declined') ->> 'status' = 'declined'
+  and public.set_session_attendance(pg_temp.v('tok_c'), pg_temp.v('s_timed')::uuid, pg_temp.v('fay')::uuid, 'going') ->> 'status' = 'going',
+  'a member can change their answer to declined and to going');
+select pg_temp.check_true(
+  (select count(*) = 2 and bool_and(a ->> 'status' = 'going')
+   from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'session_attendees') a
+   where a ->> 'session_id' = pg_temp.v('s_timed')),
+  'changing an answer replaces it: one row per member per session');
+select pg_temp.expect_error(
+  format($$select public.set_session_attendance(%L, %L, %L, 'maybe')$$, pg_temp.v('tok_c'), pg_temp.v('s_timed'), pg_temp.v('fay')),
+  'an answer other than going, interested or declined is rejected');
+select pg_temp.check_true(
+  public.set_session_attendance(pg_temp.v('tok_c'), pg_temp.v('s_timed')::uuid, pg_temp.v('eli')::uuid, null) is null
+  and public.set_session_attendance(pg_temp.v('tok_c'), pg_temp.v('s_timed')::uuid, pg_temp.v('eli')::uuid, '') is null,
+  'a null or blank answer clears it, and clearing twice is harmless');
+select pg_temp.check_true(
+  (select count(*) = 1 and bool_and(a ->> 'member_id' = pg_temp.v('fay'))
+   from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'session_attendees') a
+   where a ->> 'session_id' = pg_temp.v('s_timed')),
+  'a cleared answer is gone and the other member''s answer stays');
+select pg_temp.expect_error(
+  format($$select public.set_session_attendance(%L, %L, %L, 'going')$$, pg_temp.v('tok_c'), gen_random_uuid(), pg_temp.v('fay')),
+  'answering on a missing session reports it');
+select pg_temp.expect_error(
+  $$select public.set_session_attendance('not-a-real-token', gen_random_uuid(), gen_random_uuid(), 'going')$$,
+  'unknown token cannot answer');
+
+-- 7g. Uses linked to a session. (Every save_use call above uses an older
+-- argument list with no session, which must keep working.)
+insert into t select 'use_old8', public.save_use(
+  pg_temp.v('tok_c'), null, pg_temp.v('gym_home')::uuid, null, pg_temp.v('eli')::uuid, pg_temp.v('eli')::uuid,
+  date '2030-04-05', 1) ->> 'id';
+select pg_temp.check_true(
+  (select count(*) = 1 from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'uses') u
+   where u ->> 'id' = pg_temp.v('use_old8') and u ->> 'session_id' is null and (u::jsonb ? 'session_id')),
+  'the old save_use argument lists still work and such a use has no session: session_id comes back as null');
+insert into t select 'use_s', public.save_use(
+  pg_temp.v('tok_c'), null, pg_temp.v('gym_home')::uuid, null, pg_temp.v('eli')::uuid, pg_temp.v('fay')::uuid,
+  date '2030-04-05', 1, 'Evening', pg_temp.v('s_timed')) ->> 'id';
+select pg_temp.check_true(
+  (select count(*) = 1 from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'uses') u
+   where u ->> 'id' = pg_temp.v('use_s') and u ->> 'session_id' = pg_temp.v('s_timed') and u ->> 'note' = 'Evening'),
+  'a use can be logged from a session, and get_group_data returns the link');
+select pg_temp.check_true(
+  public.save_use(
+    pg_temp.v('tok_c'), null, pg_temp.v('gym_home')::uuid, null, pg_temp.v('eli')::uuid, pg_temp.v('eli')::uuid,
+    date '2030-04-06', 1, null, pg_temp.v('s_day')) ->> 'session_id' = pg_temp.v('s_day'),
+  'two sessions at the same gym keep their own uses');
+select pg_temp.expect_error(
+  format($$select public.save_use(%L, null, %L, null, %L, %L, date '2030-04-05', 1, null, %L)$$,
+    pg_temp.v('tok_c'), pg_temp.v('gym_jp'), pg_temp.v('eli'), pg_temp.v('eli'), pg_temp.v('s_timed')),
+  'a use cannot be linked to a session at a different gym');
+select pg_temp.expect_error(
+  format($$select public.save_use(%L, null, %L, null, %L, %L, date '2030-04-10', 1, null, %L)$$,
+    pg_temp.v('tok_c'), pg_temp.v('gym_home'), pg_temp.v('eli'), pg_temp.v('eli'), pg_temp.v('s_place')),
+  'a use cannot be linked to a session at a one-time place');
+select pg_temp.expect_error(
+  format($$select public.save_use(%L, null, %L, null, %L, %L, date '2030-04-05', 1, null, %L)$$,
+    pg_temp.v('tok_z'), pg_temp.v('gym_z'), pg_temp.v('kai'), pg_temp.v('kai'), pg_temp.v('s_timed')),
+  'a use cannot be linked to another group''s session');
+select pg_temp.expect_error(
+  format($$select public.save_use(%L, null, %L, null, %L, %L, date '2030-04-05', 1, null, 'not-an-id')$$,
+    pg_temp.v('tok_c'), pg_temp.v('gym_home'), pg_temp.v('eli'), pg_temp.v('eli')),
+  'a session id that is not an id is rejected');
+select pg_temp.check_true(
+  (select r ->> 'session_id' = pg_temp.v('s_timed') and r ->> 'pass_count' = '2'
+   from public.save_use(
+     pg_temp.v('tok_c'), pg_temp.v('use_s')::uuid, pg_temp.v('gym_home')::uuid, null, pg_temp.v('eli')::uuid,
+     pg_temp.v('fay')::uuid, date '2030-04-05', 2) r)
+  and (select r ->> 'session_id' = pg_temp.v('s_timed') and r ->> 'note' = 'Evening'
+       from public.save_use(
+         pg_temp.v('tok_c'), pg_temp.v('use_s')::uuid, pg_temp.v('gym_home')::uuid, null, pg_temp.v('eli')::uuid,
+         pg_temp.v('fay')::uuid, date '2030-04-05', 2, 'Evening') r),
+  'editing a use with either older argument list keeps its session (an old phone cannot unlink it)');
+select pg_temp.expect_error(
+  format($$select public.save_session(%L, %L, %L, null, null, null, date '2030-04-05', '18:30', null, null)$$,
+    pg_temp.v('tok_c'), pg_temp.v('s_timed'), pg_temp.v('gym_jp')),
+  'the gym of a session with uses logged cannot be changed');
+select pg_temp.expect_error(
+  format($$select public.save_session(%L, %L, null, null, 'Elsewhere', null, date '2030-04-05', '18:30', null, null)$$,
+    pg_temp.v('tok_c'), pg_temp.v('s_timed')),
+  'a session with uses logged cannot be turned into a one-time place');
+select pg_temp.check_true(
+  public.save_session(
+    pg_temp.v('tok_c'), pg_temp.v('s_timed')::uuid, pg_temp.v('gym_home')::uuid, pg_temp.v('outlet_home')::uuid, null, null,
+    date '2030-04-05', '18:45', '21:00', 'Dinner after') ->> 'start_time' = '18:45',
+  'a session with uses logged can still have its time, outlet and note edited');
+select pg_temp.check_true(
+  public.save_use(
+    pg_temp.v('tok_c'), pg_temp.v('use_s')::uuid, pg_temp.v('gym_home')::uuid, null, pg_temp.v('eli')::uuid,
+    pg_temp.v('fay')::uuid, date '2030-04-05', 2, 'Evening', '') ->> 'session_id' is null
+  and public.save_use(
+    pg_temp.v('tok_c'), pg_temp.v('use_s')::uuid, pg_temp.v('gym_home')::uuid, null, pg_temp.v('eli')::uuid,
+    pg_temp.v('fay')::uuid, date '2030-04-05', 2, 'Evening', pg_temp.v('s_timed')) ->> 'session_id' = pg_temp.v('s_timed'),
+  'a blank session takes a use out of its session, and an id puts it back');
+select pg_temp.check_true(
+  (select r ->> 'session_id' is null and r ->> 'gym_id' = pg_temp.v('gym_jp')
+   from public.save_use(
+     pg_temp.v('tok_c'), pg_temp.v('use_s')::uuid, pg_temp.v('gym_jp')::uuid, null, pg_temp.v('eli')::uuid,
+     pg_temp.v('fay')::uuid, date '2030-04-05', 2, 'Evening') r),
+  'moving a linked use to another gym with an older argument list takes it out of the session instead of failing');
+select public.save_use(
+  pg_temp.v('tok_c'), pg_temp.v('use_s')::uuid, pg_temp.v('gym_home')::uuid, null, pg_temp.v('eli')::uuid,
+  pg_temp.v('fay')::uuid, date '2030-04-05', 2, 'Evening', pg_temp.v('s_timed'));
+select pg_temp.check_true(
+  (select count(*) = 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'save_use'),
+  'only one save_use exists (the old signature was dropped)');
+
+-- Removing an outlet takes it off the session; a gym with a session stays.
+select public.delete_outlet(pg_temp.v('tok_c'), pg_temp.v('outlet_home')::uuid);
+select pg_temp.check_true(
+  (select count(*) = 1 from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'sessions') s
+   where s ->> 'id' = pg_temp.v('s_timed') and s ->> 'outlet_id' is null and s ->> 'gym_id' = pg_temp.v('gym_home')),
+  'deleting an outlet leaves its sessions at the gym with no outlet');
+insert into t select 's_side', public.save_session(
+  pg_temp.v('tok_c'), null, pg_temp.v('gym_old5')::uuid, null, null, null, date '2030-04-20', null, null, null) ->> 'id';
+select pg_temp.expect_error(
+  format($$select public.delete_gym(%L, %L)$$, pg_temp.v('tok_c'), pg_temp.v('gym_old5')),
+  'a gym with a planned session cannot be deleted');
+select public.delete_session(pg_temp.v('tok_c'), pg_temp.v('s_side')::uuid);
+select public.delete_gym(pg_temp.v('tok_c'), pg_temp.v('gym_old5')::uuid);
+select pg_temp.check_true(
+  (select count(*) = 0 from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'gyms') y
+   where y ->> 'id' = pg_temp.v('gym_old5')),
+  'once its session is deleted, the gym can be deleted');
+
+-- Deleting a member removes their answers and leaves the sessions they planned.
+insert into t select 'gil', public.save_member(pg_temp.v('tok_c'), null, 'Gil', true) ->> 'id';
+insert into t select 's_gil', public.save_session(
+  pg_temp.v('tok_c'), null, null, null, 'Gil''s wall', null, date '2030-04-21', null, null, null, pg_temp.v('gil')::uuid) ->> 'id';
+select public.set_session_attendance(pg_temp.v('tok_c'), pg_temp.v('s_timed')::uuid, pg_temp.v('gil')::uuid, 'interested');
+select public.delete_member(pg_temp.v('tok_c'), pg_temp.v('gil')::uuid);
+select pg_temp.check_true(
+  (select count(*) = 0 from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'session_attendees') a
+   where a ->> 'member_id' = pg_temp.v('gil'))
+  and (select count(*) = 1 from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'sessions') s
+       where s ->> 'id' = pg_temp.v('s_gil') and s ->> 'created_by' is null),
+  'deleting a member removes their answers and keeps the session they planned, with no creator');
+
+-- Deleting a session keeps its uses, unlinked.
+select public.delete_session(pg_temp.v('tok_c'), pg_temp.v('s_timed')::uuid);
+select pg_temp.check_true(
+  (select count(*) = 1 from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'uses') u
+   where u ->> 'id' = pg_temp.v('use_s') and u ->> 'session_id' is null and u ->> 'pass_count' = '2')
+  and (select count(*) = 1 from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'uses') u
+       where u ->> 'session_id' = pg_temp.v('s_day')),
+  'deleting a session keeps the uses logged from it, unlinked, and leaves other sessions'' uses alone');
+select pg_temp.check_true(
+  (select count(*) = 0 from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'sessions') s
+   where s ->> 'id' = pg_temp.v('s_timed'))
+  and (select count(*) = 0 from json_array_elements(public.get_group_data(pg_temp.v('tok_c')) -> 'session_attendees') a
+       where a ->> 'session_id' = pg_temp.v('s_timed')),
+  'a deleted session and its answers are gone');
+select pg_temp.expect_error(
+  format($$select public.delete_session(%L, %L)$$, pg_temp.v('tok_c'), pg_temp.v('s_timed')),
+  'deleting a missing session reports it');
+select pg_temp.expect_error(
+  $$select app_private.time_zone_name('Asia/Tokyo')$$, 'anon cannot call the private time zone helper');
+select pg_temp.expect_error(
+  $$select app_private.session_json(null)$$, 'anon cannot call the private session helper');
+
 reset role;
 
 -- The currency columns only accept three uppercase letters, whatever writes them.
@@ -528,23 +975,73 @@ select pg_temp.expect_error($$update public.groups set currency = 'sgd'$$, 'grou
 select pg_temp.expect_error($$update public.gyms set currency = 'RM'$$, 'gyms.currency must be three uppercase letters');
 select pg_temp.expect_error($$update public.repayments set currency = 'YEN1'$$, 'repayments.currency must be three uppercase letters');
 
+-- The session rules hold in the tables themselves, whatever writes them.
+select pg_temp.expect_error(
+  format($$update public.sessions set place_name = 'Both' where id = %L$$, pg_temp.v('s_day')),
+  'sessions: a gym and a place name together are refused by the table');
+select pg_temp.expect_error(
+  format($$update public.sessions set time_zone = 'Asia/Tokyo' where id = %L$$, pg_temp.v('s_day')),
+  'sessions: a time zone on a gym session is refused by the table');
+select pg_temp.expect_error(
+  format($$update public.sessions set end_time = '10:00' where id = %L$$, pg_temp.v('s_day')),
+  'sessions: an end time with no start time is refused by the table');
+select pg_temp.expect_error(
+  format($$update public.sessions set outlet_id = gen_random_uuid() where id = %L$$, pg_temp.v('s_place')),
+  'sessions: an outlet on a one-time place is refused by the table');
+select pg_temp.expect_error(
+  format($$update public.uses set session_id = %L where id = %L$$, pg_temp.v('s_place'), pg_temp.v('use_old8')),
+  'uses.session_id cannot point at a one-time place');
+select pg_temp.expect_error(
+  format($$update public.uses set session_id = (select s.id from public.sessions s where s.gym_id = %L limit 1)
+           where id = %L$$, pg_temp.v('gym_jp'), pg_temp.v('use_old8')),
+  'uses.session_id cannot point at a session at another gym');
+select pg_temp.expect_error(
+  format($$insert into public.uses (group_id, gym_id, owner_id, used_by_id, used_on, pass_count, session_id)
+           select y.group_id, y.id, %L, %L, date '2030-04-06', 1, %L from public.gyms y where y.id = %L$$,
+    pg_temp.v('kai'), pg_temp.v('kai'), pg_temp.v('s_day'), pg_temp.v('gym_z')),
+  'uses.session_id cannot point at another group''s session');
+select pg_temp.expect_error(
+  format($$insert into public.session_attendees (session_id, member_id, group_id, status)
+           select %L, m.id, m.group_id, 'going' from public.members m where m.id = %L$$,
+    pg_temp.v('s_day'), pg_temp.v('kai')),
+  'session_attendees cannot join another group''s member to a session');
+select pg_temp.expect_error(
+  format($$insert into public.session_attendees (session_id, member_id, group_id, status)
+           select s.id, %L, s.group_id, 'maybe' from public.sessions s where s.id = %L$$,
+    pg_temp.v('eli'), pg_temp.v('s_place')),
+  'session_attendees.status must be going, interested or declined');
+
 -- 8. Structure: RLS on with no policies, definer functions with a fixed search_path.
 select pg_temp.check_true(
-  (select count(*) = 7 and bool_and(c.relrowsecurity)
+  (select count(*) = 9 and bool_and(c.relrowsecurity)
    from pg_class c
    where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
-     and c.relname in ('groups', 'members', 'gyms', 'outlets', 'purchases', 'uses', 'repayments')),
-  'row level security is enabled on all seven tables');
+     and c.relname in ('groups', 'members', 'gyms', 'outlets', 'purchases', 'uses', 'repayments',
+                       'sessions', 'session_attendees')),
+  'row level security is enabled on all nine tables');
+select pg_temp.check_true(
+  (select count(*) = 9 from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'),
+  'those nine are the only tables');
+select pg_temp.check_true(
+  (select not bool_or(has_table_privilege(r.name, c.oid, 'select, insert, update, delete'))
+   from pg_class c cross join (values ('anon'), ('authenticated')) r (name)
+   where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'),
+  'neither API role has any privilege on any table');
 select pg_temp.check_true(
   (select count(*) = 0 from pg_policies where schemaname = 'public'), 'no policies exist');
 select pg_temp.check_true(
-  (select count(*) = 15 and bool_and(p.prosecdef) and bool_and(p.proconfig @> array['search_path=""'])
+  (select count(*) = 19 and bool_and(p.prosecdef) and bool_and(p.proconfig @> array['search_path=""'])
      and bool_and(has_function_privilege('anon', p.oid, 'execute'))
      and not bool_or(has_function_privilege('public', p.oid, 'execute'))
    from pg_proc p
    where p.pronamespace = 'public'::regnamespace
-     and (p.proname in ('create_group', 'get_group_data', 'set_group_currency') or p.proname ~ '^(save|delete)_')),
-  'all 15 API functions are SECURITY DEFINER with an empty search_path, executable by anon and not by PUBLIC');
+     and (p.proname in ('create_group', 'get_group_data', 'set_group_currency', 'set_group_time_zone',
+                        'set_session_attendance')
+          or p.proname ~ '^(save|delete)_')),
+  'all 19 API functions are SECURITY DEFINER with an empty search_path, executable by anon and not by PUBLIC');
+select pg_temp.check_true(
+  (select count(*) = 20 from pg_proc p where p.pronamespace = 'public'::regnamespace),
+  'the 19 API functions and keep_alive are the only public functions');
 
 -- 9. The keep-alive function: callable by the anonymous role, reveals nothing.
 select pg_temp.check_true(

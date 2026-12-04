@@ -122,6 +122,8 @@ describe('buildCsv', () => {
     repayments: [
       { id: 'r1', group_id: 'g', from_member_id: 'b', to_member_id: 'a', amount_cents: 3490, paid_on: '2030-01-03', created_at: '4' },
     ],
+    sessions: [],
+    session_attendees: [],
   };
 
   it('writes one row per purchase, use and repayment, oldest first', () => {

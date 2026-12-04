@@ -73,8 +73,11 @@ describe('Plan: the month calendar', () => {
     expect(screen.getAllByRole('button', { pressed: true })).toHaveLength(1);
     expect(screen.getByRole('heading', { name: 'Thursday 3 December' })).toBeInTheDocument();
     expect(screen.getByText('Climbed', { selector: '.cal-key' })).toBeInTheDocument();
-    expect(screen.queryByText(/planned/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /new session/i })).not.toBeInTheDocument();
+    // The legend explains both marks, and planning starts from the header.
+    expect(screen.getByText('Planned', { selector: '.cal-key' })).toBeInTheDocument();
+    expect(document.querySelectorAll('.cal-grid .cal-ring')).toHaveLength(0);
+    expect(screen.getByRole('link', { name: 'New session' })).toHaveAttribute('href', `/g/${group.token}/plan/new?date=2026-12-03`);
+    expect(screen.queryByRole('heading', { name: 'Next up' })).not.toBeInTheDocument();
   });
 
   it('puts a dot per gym under a day someone climbed, and names it', async () => {

@@ -1141,6 +1141,226 @@ button.row:focus-visible,
   font-size: 10px;
 }
 
+/* ---------------------------------------------------- planned sessions */
+
+/* A one-time place has no gym colour: a neutral grey wherever a gym's would be. */
+.placec {
+  --gym: var(--muted);
+  --on-gym: var(--card);
+}
+
+/* "New session", top right of Plan. */
+.header-action {
+  flex: none;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 22px;
+  background: var(--action);
+  color: var(--on-action);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+}
+.header-action:hover {
+  background: var(--action-hover);
+  color: var(--on-action);
+}
+
+/* A planned session under a day: a ring where a climbed day has a dot. */
+.cal-ring {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  /* Separate properties, so the legend's ring, which has no gym, keeps its border. */
+  border-width: 2px;
+  border-style: solid;
+  border-color: var(--gym);
+}
+.cal-ring-key {
+  border-color: var(--muted);
+}
+
+/* The chosen day's sessions, and the session screen's own card. */
+.gym-bar-tall {
+  height: 52px;
+}
+.gym-bar-session {
+  height: 58px;
+}
+.session-time {
+  font-size: 14px;
+}
+.session-card .stamp-outline,
+.who-row .stamp-outline,
+.session-title .stamp-outline {
+  padding: 1px 5px;
+}
+.who-row .stamp,
+.session-title .stamp,
+.time-note .stamp {
+  font-size: 10px;
+}
+.who-row .stamp:not(.stamp-outline),
+.session-title .stamp:not(.stamp-outline),
+.time-note .stamp {
+  padding: 3px 7px;
+}
+.next-row {
+  min-height: 58px;
+  justify-content: flex-start;
+}
+
+.session-head {
+  padding: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.session-head .row-text {
+  gap: 3px;
+}
+.session-title {
+  font-family: var(--display);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.session-title .stamp {
+  margin-left: 4px;
+}
+.session-date {
+  font-size: 15px;
+  font-weight: 500;
+}
+.session-head .session-time {
+  font-size: 15px;
+}
+.session-note {
+  padding: 12px 14px;
+  border-top: 2px dashed var(--line-strong);
+  font-size: 14px;
+  font-style: italic;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* "Who is coming" and "Log uses": a name, then a stamp, a few words or a button. */
+.who-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.who-row {
+  min-height: 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.who-name {
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.who-name-quiet,
+.who-you {
+  font-weight: 400;
+  color: var(--muted);
+}
+.log-button {
+  flex: none;
+  padding: 0 16px;
+}
+.log-done {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* "Your answer": three equal buttons; the current answer is filled. */
+.answer-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.answer {
+  min-height: 48px;
+}
+.answer:disabled {
+  cursor: progress;
+}
+/* A button that is on (an answer, someone going, "just the day"). */
+.chip[aria-pressed='true'] {
+  border-color: var(--selected);
+  background: var(--selected);
+  color: var(--on-selected);
+  font-weight: 700;
+}
+.btn-dashed[aria-pressed='true'] {
+  border-style: solid;
+  border-color: var(--selected);
+  background: var(--selected);
+  color: var(--on-selected);
+  font-weight: 700;
+}
+
+.session-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.text-link {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  display: flex;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--link);
+  text-decoration: none;
+  cursor: pointer;
+}
+.text-link:hover {
+  color: var(--link-hover);
+}
+.text-danger,
+.text-danger:hover {
+  color: var(--danger);
+}
+
+/* New session: what the chosen times mean, and for whom. */
+.time-note {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.time-note-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.time-note-time {
+  font-size: 14px;
+  font-weight: 600;
+}
+
 /* "Last climbed": gym colour dot, gym, date and how long ago. */
 .last-list {
   margin: 0;

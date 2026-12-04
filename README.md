@@ -43,10 +43,21 @@ This README is for developers. **People using the app should read the
 - **More than one currency.** A group chooses its main currency, and a gym
   abroad can have its own. What people owe is kept separately per currency
   ("Ben owes Ana S$34.90 and RM 45.00"); nothing is ever converted.
-- **Plan: climbing history.** A month calendar with a dot per gym on every
-  day someone climbed, the entries of a chosen day, and when each gym was last
-  climbed, all worked out from the logged uses. It shows the past only;
-  planning sessions ahead is a later stage and is not built yet.
+- **Plan: sessions and climbing history.** A month calendar with a ring for
+  every planned session and a dot per gym on every day someone climbed, the
+  chosen day's sessions and entries, what is coming up, and when each gym was
+  last climbed.
+- **Planned sessions.** Anyone can plan a session: a day, a start time, an
+  optional end time (or just the day), a gym and outlet, and a note. Others
+  answer Going, Interested or Can't go. Several sessions a day are allowed,
+  including two at one gym. A session can also be at a one-time place typed
+  in for that session only, for a visit while travelling. Uses logged from a
+  session stay linked to it.
+- **Times and time zones.** A session's time is the wall-clock time at its
+  place. The group has a home time zone, a gym abroad can have its own, and a
+  one-time place has its own. Times are shown in the place's time, and in the
+  viewer's own as well when the device is in another zone ("7:00 pm · Tokyo
+  time. That is 6:00 pm for you in Singapore.").
 - **History.** Every entry can be edited or deleted; everything is
   recomputed.
 - **A colour per gym.** Assigned automatically from twelve distinct colours,
@@ -67,7 +78,10 @@ anyone who has it can read and change that group's data.
   <img src="docs/images/gym-colour.png" alt="Choosing a gym's colour" width="195">
 </p>
 <p>
-  <img src="docs/images/9-plan.png" alt="Plan: a month calendar with a dot per gym climbed, the chosen day's entries, and when each gym was last climbed" width="195">
+  <img src="docs/images/10-plan-sessions.png" alt="Plan: a month with rings for planned sessions and a dot for climbing, the chosen day's sessions, and what is next" width="195">
+  <img src="docs/images/11-session.png" alt="A session: where and when, who is coming, your answer, and logging uses" width="195">
+  <img src="docs/images/12-new-session.png" alt="New session at a one-time place in another time zone, with the time for the viewer" width="195">
+  <img src="docs/images/9-plan.png" alt="Plan with nothing planned: a dot per gym climbed, the chosen day's entries, and when each gym was last climbed" width="195">
 </p>
 
 ## How it fits together
@@ -195,12 +209,20 @@ erDiagram
   MEMBERS ||--o{ USES : "whose pass"
   MEMBERS |o--o{ USES : "used by"
   MEMBERS ||--o{ REPAYMENTS : "from / to"
+  GROUPS ||--o{ SESSIONS : has
+  GYMS |o--o{ SESSIONS : at
+  OUTLETS |o--o{ SESSIONS : at
+  MEMBERS |o--o{ SESSIONS : "planned by"
+  SESSIONS ||--o{ SESSION_ATTENDEES : "answers"
+  MEMBERS ||--o{ SESSION_ATTENDEES : "answers"
+  SESSIONS |o--o{ USES : "logged from"
 
   GROUPS {
     uuid id PK
     text name
     text share_token "the group link"
     text currency "main currency, default SGD"
+    text time_zone "home zone, default Asia/Singapore"
   }
   MEMBERS {
     uuid id PK
@@ -214,6 +236,7 @@ erDiagram
     int default_validity_days "optional"
     text color "optional; empty = automatic"
     text currency "optional; empty = the group's"
+    text time_zone "optional; empty = the group's"
   }
   OUTLETS {
     uuid id PK
@@ -234,6 +257,7 @@ erDiagram
     date used_on
     int pass_count
     text note "optional comment"
+    uuid session_id FK "optional; the session it was logged from"
   }
   REPAYMENTS {
     uuid id PK
@@ -243,6 +267,23 @@ erDiagram
     text currency "optional; empty = the group's"
     date paid_on
   }
+  SESSIONS {
+    uuid id PK
+    uuid gym_id FK "a gym, or"
+    uuid outlet_id FK "optional"
+    text place_name "a one-time place: exactly one of the two"
+    text time_zone "one-time place only; empty = the group's"
+    date session_date "the date at the place"
+    time start_time "optional; empty = to be decided"
+    time end_time "optional; after start_time"
+    text note "optional, up to 200 characters"
+    uuid created_by FK "optional"
+  }
+  SESSION_ATTENDEES {
+    uuid session_id PK
+    uuid member_id PK
+    text status "going, interested or declined"
+  }
 ```
 
 | Column | Meaning |
@@ -251,21 +292,53 @@ erDiagram
 | `gyms.currency` | A gym's own currency, or NULL for the group's main currency. Every purchase at the gym is in it. |
 | `repayments.currency` | The currency paid, or NULL for the group's main currency (the main currency is always stored as NULL). |
 | `purchases.total_price_cents`, `repayments.amount_cents` | Whole minor units of the row's currency: cents for SGD or MYR, whole yen for JPY. The names are kept for the previous app version. |
+| `groups.time_zone` | The group's home time zone, an IANA name such as `Asia/Singapore` (the default). Can always be changed. |
+| `gyms.time_zone` | A gym's own time zone, or NULL for the group's. |
+| `sessions.gym_id`, `sessions.place_name` | Exactly one is set: a gym from Settings, or the name of a one-time place. `outlet_id` needs a gym. |
+| `sessions.time_zone` | Only for a one-time place: its zone, or NULL for the group's. A gym session uses the gym's zone. |
+| `sessions.session_date`, `start_time`, `end_time` | The wall-clock date and times at the place, stored as entered with no zone. `start_time` NULL means "time to be decided"; `end_time` needs a start and must be after it. |
+| `session_attendees` | One row per member per session who has answered; no row means "no answer yet". |
+| `uses.session_id` | The session a use was logged from, or NULL. It can only point at a session of the same group at the same gym, and is set to NULL when the session is deleted. |
+
+### Sessions, uses and time zones
+
+Planned sessions are the one thing here that is not about passes, and the
+ledger never reads them. What the Plan tab shows is worked out on the device
+by two pure modules:
+
+- `src/lib/calendar.ts` folds uses into sessions (`buildPlan`). A use belongs
+  to the session it was logged from; an unlinked use joins the session on its
+  day at its gym when there is exactly one, and otherwise stays a climb of its
+  own. A gym session is *planned*, *climbed* (a use is shown under it) or *not
+  logged* (its day has passed with none). A one-time place can have no uses,
+  so once its day has passed it counts as climbed for everyone marked Going.
+- `src/lib/timezones.ts` turns a session's date, wall-clock time and zone
+  into a moment and shows it on the viewer's clock, using only `Intl`. The
+  zone is the one-time place's, else the gym's, else the group's. The viewer's
+  time is added only when it reads differently from the place's. A time that
+  happens twice when clocks go back means the first; one that is skipped when
+  clocks go forward is taken on the old offset.
+
+Identity is still the "Viewing as" member: the answer buttons act for whoever
+that device is viewing as.
 
 ### Where things are
 
 ```
 src/core/        the ledger logic and its tests
 src/data/        DataApi, the Postgres-function adapter, the dev-only local adapter
-src/screens/     the eight screens (Plan.tsx is the calendar), the start page and the forms
-src/components/  shared UI pieces, including the punch card and the tab bar
-src/lib/         currencies, money, dates, the Plan calendar logic (calendar.ts),
-                 CSV, theme, gym colours, remembered groups
+src/screens/     the screens (Plan.tsx is the calendar, Session.tsx one planned
+                 session), the start page and the forms (SessionForm.tsx is New session)
+src/components/  shared UI pieces, including the punch card, the tab bar and
+                 the session pieces (SessionParts.tsx)
+src/lib/         currencies, money, dates, the Plan calendar and session logic
+                 (calendar.ts), time zones (timezones.ts), CSV, theme, gym
+                 colours, remembered groups
 src/state/       the loaded group and its computed ledger
 supabase/        config, migrations, SQL checks
 scripts/         spreadsheet import, local helpers
-tests/           the opt-in real-workbook check
-e2e/             Playwright walk-through
+tests/           the session rules through the DataApi, and the opt-in real-workbook check
+e2e/             Playwright walk-through, and the currency and session checks
 public/          icons, manifest, service worker, host headers
 docs/            user guide, deployment guide, screenshots
 .github/         CI and the Supabase keep-alive
@@ -329,6 +402,7 @@ VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=local-dev npm ru
 | `npm run test:sql` | Access-model and function checks against `$DATABASE_URL` (rolled back afterwards) |
 | `npm run e2e` | Playwright walk-through at 390×844 against `$BASE_URL` |
 | `npm run e2e:currencies` | Playwright check of a group with SGD, MYR and JPY, same requirements |
+| `npm run e2e:sessions` | Playwright check of planned sessions, answers, time zones and uses logged from a session, with the browser in Singapore; same requirements |
 
 `npm test` covers:
 
@@ -344,6 +418,23 @@ VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=local-dev npm ru
 - the Plan screen: dots and day names, month navigation, keyboard use,
   selecting a day, the member filter, the empty state and the fifth tab
   (`src/screens/Plan.test.tsx`);
+- time zones: a date and wall-clock time in a zone as a moment and back,
+  daylight-saving changes in Europe/London and America/New_York (skipped and
+  repeated times), half-hour and quarter-hour zones, date rollover in both
+  directions, the "for you" line and when it is left out, zone names and the
+  picker list (`src/lib/timezones.test.ts`);
+- sessions on the calendar: which session a use is shown under, planned,
+  climbed and not logged, several sessions a day, rings and dots, day names,
+  "Next up" and the member filter (`src/lib/planSessions.test.ts`);
+- the session rules through the `DataApi`, against the in-memory adapter:
+  saving, editing and cancelling sessions, answers, time zones, uses linked
+  to a session, nothing crossing groups, and what the Postgres-function
+  adapter sends (`tests/sessionRules.test.ts`). Set
+  `PASS_TRACKER_TEST_DATABASE_URL` to run the same rules through the real
+  Postgres functions as well;
+- the session screens: Plan with sessions, the session screen and its answer
+  buttons, New and Edit session, logging a use from a session, and the time
+  zone choices in Settings and the gym form (`src/screens/Sessions.test.tsx`);
 - the punch card (`src/components/PunchCard.test.tsx`);
 - the Log a use, Add purchase and gym forms and the start page
   (`src/screens/*.test.tsx`);
@@ -362,7 +453,9 @@ a dependency of the app. Screenshots go to `$SCREENS_DIR` (default
 or `VIEWPORT_WIDTH=360` for a narrower phone.
 The pictures in `docs/images/` come from this walk-through, except
 `8-settle-two-currencies.png`, which comes from `npm run e2e:currencies`
-(`e2e/two-currencies.mjs`), run the same way.
+(`e2e/two-currencies.mjs`), and `10-plan-sessions.png`, `11-session.png`,
+`12-new-session.png` and `gym-colour.png`, which come from
+`npm run e2e:sessions` (`e2e/sessions.mjs`), all run the same way.
 
 ### Continuous integration
 
@@ -453,6 +546,7 @@ against the new database; the reverse is not true.
 | `20261126000000_use_notes.sql` | Comments on uses; uses by someone outside the group |
 | `20261129000000_gym_color.sql` | A colour per gym |
 | `20261130000000_currencies.sql` | A main currency per group (`create_group` takes one; `set_group_currency` changes it), a currency per gym and per repayment, and the guards against relabelling amounts |
+| `20261204000000_sessions.sql` | Planned sessions and answers (`save_session`, `delete_session`, `set_session_attendance`), a time zone per group (`create_group` takes one; `set_group_time_zone` changes it) and per gym (`save_gym`), and uses linked to a session (`save_use`) |
 
 ## Known limits
 
@@ -464,6 +558,15 @@ against the new database; the reverse is not true.
   priced entries exist in it (see the ledger rules above).
 - The spreadsheet import always imports into the group's main currency.
 - Entries need an internet connection; only the app shell opens offline.
-- No notifications; expiry warnings show inside the app.
+- No notifications; expiry warnings show inside the app, and nobody is told
+  when a session is planned, changed, cancelled or answered.
+- Calendar export is not built yet: there is no "add to my calendar", no
+  calendar feed to subscribe to and no "share to chat" for a session, and
+  sessions are not in the CSV export.
+- A session's end time must be later on the same day as its start, and a
+  one-time place cannot have pass uses logged against it.
+- With two sessions at one gym on one day, only uses logged from a session's
+  own screen can be told apart; a use logged from Home that day shows as a
+  separate climb.
 - Money from selling a pass to someone outside the group is not tracked,
   only noted in the comment.

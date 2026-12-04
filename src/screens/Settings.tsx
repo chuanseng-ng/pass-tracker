@@ -6,6 +6,7 @@ import { mainCurrencyLocked, type Member } from '../core/ledger';
 import { buildCsv } from '../lib/csv';
 import { CURRENCIES, currencyInfo, currencyLabel } from '../lib/currencies';
 import { THEME_OPTIONS, applyTheme, readThemeChoice, saveThemeChoice, type ThemeChoice } from '../lib/theme';
+import { timeZoneOptions } from '../lib/timezones';
 import { useGroup } from '../state/GroupContext';
 
 const GYMS_SHOWN = 3;
@@ -56,7 +57,7 @@ function MemberEditor({ member, onClose }: { member: Member | null; onClose: () 
 }
 
 export function Settings() {
-  const { token, data, viewer, outletsOf, gymColor, mutate } = useGroup();
+  const { token, data, viewer, outletsOf, gymColor, mutate, groupZone } = useGroup();
   const [editingMember, setEditingMember] = useState<string | 'new' | null>(null);
   const [currencyError, setCurrencyError] = useState<string | null>(null);
   const [currencySaving, setCurrencySaving] = useState(false);
@@ -75,6 +76,20 @@ export function Settings() {
       setCurrencyError(friendlyError(e));
     }
     setCurrencySaving(false);
+  }
+  const [zoneError, setZoneError] = useState<string | null>(null);
+  const [zoneSaving, setZoneSaving] = useState(false);
+
+  async function changeZone(zone: string) {
+    if (zone === groupZone || zoneSaving) return;
+    setZoneSaving(true);
+    setZoneError(null);
+    try {
+      await mutate((api, t) => api.setGroupTimeZone(t, zone));
+    } catch (e) {
+      setZoneError(friendlyError(e));
+    }
+    setZoneSaving(false);
   }
   const [theme, setTheme] = useState<ThemeChoice>(() => readThemeChoice());
 
@@ -203,6 +218,22 @@ export function Settings() {
             options={currencyCodes.map((code) => ({ value: code, label: currencyLabel(code) }))}
           />
           {currencyError && <Note tone="warning">{currencyError}</Note>}
+        </div>
+        <div className="card-pad">
+          <div className="row-title">Time zone</div>
+          <div className="sub">
+            The group’s home time zone. Planned session times are in it, unless the gym has its own. Changing it changes how
+            the times of sessions already planned convert for anyone in another zone.
+          </div>
+          <SelectField
+            label="Group time zone"
+            hideLabel
+            value={groupZone}
+            disabled={zoneSaving}
+            onChange={changeZone}
+            options={timeZoneOptions([groupZone])}
+          />
+          {zoneError && <Note tone="warning">{zoneError}</Note>}
         </div>
         <button type="button" className="link-row" onClick={exportCsv}>
           Export everything as CSV
