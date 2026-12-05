@@ -45,8 +45,8 @@ This README is for developers. **People using the app should read the
   ("Ben owes Ana S$34.90 and RM 45.00"); nothing is ever converted.
 - **Plan: sessions and climbing history.** A month calendar with a ring for
   every planned session and a dot per gym on every day someone climbed, the
-  chosen day's sessions and entries, what is coming up, and when each gym was
-  last climbed.
+  chosen day's sessions and entries, what is coming up, and when each gym and
+  outlet was last climbed ("BM · Bugis · 17 Nov · 16 days ago").
 - **Planned sessions.** Anyone can plan a session: a day, a start time, an
   optional end time (or just the day), a gym and outlet, and a note. Others
   answer Going, Interested or Can't go. Several sessions a day are allowed,
@@ -88,7 +88,7 @@ anyone who has it can read and change that group's data.
   <img src="docs/images/10-plan-sessions.png" alt="Plan: a month with rings for planned sessions and a dot for climbing, the chosen day's sessions, and what is next" width="195">
   <img src="docs/images/11-session.png" alt="A session: where and when, who is coming, your answer, logging uses, and the calendar and chat buttons" width="195">
   <img src="docs/images/12-new-session.png" alt="New session at a one-time place in another time zone, with the time for the viewer" width="195">
-  <img src="docs/images/9-plan.png" alt="Plan with nothing planned: a dot per gym climbed, the chosen day's entries, and when each gym was last climbed" width="195">
+  <img src="docs/images/9-plan.png" alt="Plan with nothing planned: a dot per gym climbed, the chosen day's entries, and when each gym and outlet was last climbed" width="195">
 </p>
 <p>
   <img src="docs/images/13-session-calendar.png" alt="A session with Add to my calendar open: an .ics file or Google Calendar, and Share to chat" width="195">
@@ -119,7 +119,7 @@ flowchart LR
 
   subgraph github["GitHub"]
     repo["This repository"]
-    ci["Actions: CI<br/>typecheck, lint, tests,<br/>build, SQL checks"]
+    ci["Actions: CI<br/>typecheck, lint, tests, build,<br/>Worker dry run, SQL checks"]
     keep["Actions: keep-alive"]
   end
 
@@ -530,7 +530,7 @@ VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=local-dev npm ru
   local adapter (`src/screens/Currencies.test.tsx`);
 - the Plan calendar logic: the Monday-first month grid (28 to 31 days, year
   boundaries), uses grouped by day and gym, the member filter, "last climbed"
-  with day differences, and that no time zone shifts a day
+  per gym and outlet with day differences, and that no time zone shifts a day
   (`src/lib/calendar.test.ts`);
 - the Plan screen: dots and day names, month navigation, keyboard use,
   selecting a day, the member filter, the empty state and the fifth tab
