@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GroupData } from '../core/ledger';
-import { buildCsv } from './csv';
+import { buildCsv, buildSessionsCsv } from './csv';
 import { formatDate, formatDayMonth, isISODate, monthLabel, plural, todayISO } from './dates';
 import { amountToInput, currencySymbol, formatMoney, parseMoney } from './money';
 
@@ -99,6 +99,85 @@ describe('date helpers', () => {
     expect(plural(2, 'pass')).toBe('2 passes');
     expect(plural(1, 'day')).toBe('1 day');
     expect(plural(0, 'gym')).toBe('0 gyms');
+  });
+});
+
+describe('buildSessionsCsv', () => {
+  const today = '2030-03-10';
+  const base = { group_id: 'g', outlet_id: null, place_name: null, time_zone: null, end_time: null, note: null, created_by: null };
+  const data: GroupData = {
+    group: { id: 'g', name: 'Test', share_token: 't', currency: 'SGD', time_zone: 'Asia/Singapore' },
+    members: [
+      { id: 'a', group_id: 'g', name: 'Ana', active: true, user_id: null },
+      { id: 'b', group_id: 'g', name: '=Ben, "the" climber', active: true, user_id: null },
+      { id: 'c', group_id: 'g', name: 'Cho', active: false, user_id: null },
+    ],
+    gyms: [
+      { id: 'y', group_id: 'g', name: 'Boulder Hall', default_validity_days: null },
+      { id: 'z', group_id: 'g', name: 'Tokyo Wall', default_validity_days: null, time_zone: 'Asia/Tokyo' },
+    ],
+    outlets: [{ id: 'o', gym_id: 'y', name: 'East' }],
+    purchases: [],
+    uses: [
+      // Logged from the first session, by Ben on Ana's pass and by someone outside the group.
+      { id: 'u1', group_id: 'g', gym_id: 'y', outlet_id: 'o', owner_id: 'a', used_by_id: 'b', used_on: '2030-03-01', pass_count: 2, session_id: 's1', created_at: '1' },
+      { id: 'u2', group_id: 'g', gym_id: 'y', outlet_id: 'o', owner_id: 'a', used_by_id: null, used_on: '2030-03-01', pass_count: 1, session_id: 's1', created_at: '2' },
+    ],
+    repayments: [],
+    sessions: [
+      { ...base, id: 's4', gym_id: 'z', session_date: '2030-03-20', start_time: '19:00', end_time: '21:30', created_at: '4' },
+      { ...base, id: 's1', gym_id: 'y', outlet_id: 'o', session_date: '2030-03-01', start_time: '14:00', end_time: '16:30', note: 'Top rope, then dinner', created_by: 'a', created_at: '1' },
+      { ...base, id: 's2', gym_id: 'y', session_date: '2030-03-05', start_time: null, created_at: '2' },
+      { ...base, id: 's3', gym_id: null, place_name: 'Brooklyn Bloc', time_zone: 'America/New_York', session_date: '2030-03-05', start_time: '09:00', created_by: 'b', created_at: '3' },
+    ],
+    session_attendees: [
+      { session_id: 's1', member_id: 'a', status: 'going' },
+      { session_id: 's1', member_id: 'b', status: 'going' },
+      { session_id: 's1', member_id: 'c', status: 'declined' },
+      { session_id: 's3', member_id: 'b', status: 'going' },
+      { session_id: 's4', member_id: 'a', status: 'interested' },
+    ],
+  };
+  const lines = () => buildSessionsCsv(data, today).split('\r\n');
+
+  it('writes one row per session, oldest first, timed before "to be decided" on the same day', () => {
+    const rows = lines();
+    expect(rows[0]).toBe('date,start_time,end_time,time_zone,gym,outlet,place,status,going,interested,cant_go,climbed,passes_logged,note,planned_by');
+    expect(rows).toHaveLength(6); // header, four sessions, and the empty string after the final line break
+    expect(rows.slice(1, 5).map((r) => r.split(',').slice(0, 2).join(' '))).toEqual(['2030-03-01 14:00', '2030-03-05 09:00', '2030-03-05 ', '2030-03-20 19:00']);
+  });
+
+  it('gives a climbed gym session its answers, who logged a use, and the pass total', () => {
+    expect(lines()[1]).toBe(
+      '2030-03-01,14:00,16:30,Asia/Singapore,Boulder Hall,East,,climbed,"Ana; =Ben, ""the"" climber",,Cho,"\'=Ben, ""the"" climber (2); (outside the group) (1)",3,"Top rope, then dinner",Ana',
+    );
+  });
+
+  it('gives a one-time place its name and own zone, counts it as climbed once past, and leaves the pass columns blank', () => {
+    expect(lines()[2]).toBe('2030-03-05,09:00,,America/New_York,,,Brooklyn Bloc,climbed,"\'=Ben, ""the"" climber",,,,,,"\'=Ben, ""the"" climber"');
+  });
+
+  it('marks a past gym session with no uses as not logged, with a blank time when it was to be decided', () => {
+    expect(lines()[3]).toBe('2030-03-05,,,Asia/Singapore,Boulder Hall,,,not logged,,,,,,,');
+  });
+
+  it('uses the gym’s own zone and keeps a future session as planned', () => {
+    expect(lines()[4]).toBe('2030-03-20,19:00,21:30,Asia/Tokyo,Tokyo Wall,,,planned,,Ana,,,,,');
+  });
+
+  it('writes just the header for a group with no sessions', () => {
+    expect(buildSessionsCsv({ ...data, sessions: [], session_attendees: [] }, today).trim().split('\r\n')).toHaveLength(1);
+  });
+
+  it('does not let a note or a place name start a formula', () => {
+    const risky = {
+      ...data,
+      sessions: [{ ...base, id: 's9', gym_id: null, place_name: '=HYPERLINK("x")', session_date: '2030-04-01', start_time: null, note: '+1 bring shoes', created_at: '9' }],
+      session_attendees: [],
+    };
+    const row = buildSessionsCsv(risky, today).split('\r\n')[1];
+    expect(row).toContain('"\'=HYPERLINK(""x"")"');
+    expect(row).toContain("'+1 bring shoes");
   });
 });
 

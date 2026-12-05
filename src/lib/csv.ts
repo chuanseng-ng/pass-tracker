@@ -1,5 +1,7 @@
 import { gymCurrency, type GroupData } from '../core/ledger';
+import { buildPlan, type SessionStatus } from './calendar';
 import { amountToPlain } from './money';
+import { resolveZone } from './timezones';
 
 function cell(value: string | number | null): string {
   if (value === null) return '';
@@ -59,4 +61,64 @@ export function buildCsv(data: GroupData): string {
   rows.sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1) : a.created < b.created ? -1 : 1));
 
   return [header, ...rows.map((r) => r.cells)].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+
+const STATUS_WORDS: Record<SessionStatus, string> = { planned: 'planned', climbed: 'climbed', 'not-logged': 'not logged' };
+
+/**
+ * Every planned session, as its own CSV: a row per session, oldest first,
+ * with who answered and what was logged from it.
+ *
+ * - `date`, `start_time` and `end_time` are the wall-clock date and times at
+ *   the place, and `time_zone` is that place's zone (the gym's, the one-time
+ *   place's, or the group's). A blank `start_time` means "time to be decided".
+ * - `gym` and `outlet` are filled for a gym session, `place` for a one-time
+ *   place; never both.
+ * - `status` is the same as the app shows: planned, climbed or not logged.
+ * - `going`, `interested` and `cant_go` list names separated by "; ". People
+ *   who have not answered appear in none of them.
+ * - `climbed` lists who logged a use under the session and how many passes,
+ *   e.g. "Ana (2); Ben (1)", and `passes_logged` is their total. Both are
+ *   blank for a one-time place, which can have no uses.
+ */
+export function buildSessionsCsv(data: GroupData, today: string): string {
+  const member = new Map(data.members.map((m) => [m.id, m.name]));
+  const gym = new Map(data.gyms.map((g) => [g.id, g]));
+  const outlet = new Map(data.outlets.map((o) => [o.id, o.name]));
+  const who = (ids: readonly string[]) => ids.map((id) => member.get(id) ?? '').filter(Boolean).join('; ') || null;
+  const groupZone = data.group.time_zone;
+
+  const header = ['date', 'start_time', 'end_time', 'time_zone', 'gym', 'outlet', 'place', 'status', 'going', 'interested', 'cant_go', 'climbed', 'passes_logged', 'note', 'planned_by'];
+  const plan = buildPlan({ uses: data.uses, sessions: data.sessions, attendees: data.session_attendees, today });
+  const rows: (string | number | null)[][] = [];
+
+  // buildPlan already orders the sessions within a day; the days are sorted here.
+  for (const date of [...plan.keys()].sort()) {
+    for (const item of plan.get(date)!.sessions) {
+      const s = item.session;
+      const atGym = s.gym_id !== null;
+      const zone = atGym ? resolveZone(gym.get(s.gym_id!)?.time_zone, groupZone) : resolveZone(s.time_zone, groupZone);
+      const climbed = item.climbers.map((c) => `${c.memberId === null ? OUTSIDE_LABEL : (member.get(c.memberId) ?? '')} (${c.passes})`).join('; ');
+      const passes = item.climbers.reduce((sum, c) => sum + c.passes, 0);
+      rows.push([
+        s.session_date,
+        s.start_time,
+        s.end_time,
+        zone,
+        atGym ? (gym.get(s.gym_id!)?.name ?? '') : null,
+        atGym && s.outlet_id ? (outlet.get(s.outlet_id) ?? '') : null,
+        atGym ? null : s.place_name,
+        STATUS_WORDS[item.status],
+        who(item.going),
+        who(item.interested),
+        who(item.declined),
+        climbed || null,
+        atGym && passes > 0 ? passes : null,
+        s.note,
+        s.created_by ? (member.get(s.created_by) ?? null) : null,
+      ]);
+    }
+  }
+
+  return [header, ...rows].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
 }

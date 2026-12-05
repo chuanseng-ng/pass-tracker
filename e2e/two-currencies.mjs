@@ -242,7 +242,7 @@ try {
 
   // --- the CSV has the currency of each row -----------------------------------------------------
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export everything as CSV' }).click();
+  await page.getByRole('button', { name: 'Export entries as CSV' }).click();
   const file = await download;
   const stream = await file.createReadStream();
   let csv = '';

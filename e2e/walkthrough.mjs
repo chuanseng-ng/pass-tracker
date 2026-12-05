@@ -231,13 +231,17 @@ try {
   done('History lists entries by month, flags the unpriced purchase, and filters by type');
 
   await tab('Settings').click();
-  await expectText('Export everything as CSV');
+  await expectText('Export entries as CSV');
   await shot('6-settings');
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export everything as CSV' }).click();
+  await page.getByRole('button', { name: 'Export entries as CSV' }).click();
   const file = await download;
   if (!file.suggestedFilename().endsWith('.csv')) throw new Error('CSV export did not download a .csv file');
-  done(`Settings shows members, gyms and share link; CSV export downloaded ${file.suggestedFilename()}`);
+  const sessionsDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export sessions as CSV' }).click();
+  const sessionsFile = await sessionsDownload;
+  if (!sessionsFile.suggestedFilename().endsWith('-sessions.csv')) throw new Error('Sessions export did not download a -sessions.csv file');
+  done(`Settings shows members, gyms and share link; CSV exports downloaded ${file.suggestedFilename()} and ${sessionsFile.suggestedFilename()}`);
 
   await tab('Home').click();
   await page.getByRole('heading', { name: 'My passes' }).waitFor();

@@ -4,7 +4,7 @@ import { CalendarFeed } from '../components/CalendarFeed';
 import { gymStyle } from '../components/PunchCard';
 import { Choice, Note, Screen, SelectField, Stamp, TextField, friendlyError } from '../components/ui';
 import { mainCurrencyLocked, type Member } from '../core/ledger';
-import { buildCsv } from '../lib/csv';
+import { buildCsv, buildSessionsCsv } from '../lib/csv';
 import { CURRENCIES, currencyInfo, currencyLabel } from '../lib/currencies';
 import { THEME_OPTIONS, applyTheme, readThemeChoice, saveThemeChoice, type ThemeChoice } from '../lib/theme';
 import { timeZoneOptions } from '../lib/timezones';
@@ -58,7 +58,7 @@ function MemberEditor({ member, onClose }: { member: Member | null; onClose: () 
 }
 
 export function Settings() {
-  const { token, data, viewer, outletsOf, gymColor, mutate, groupZone } = useGroup();
+  const { token, data, today, viewer, outletsOf, gymColor, mutate, groupZone } = useGroup();
   const [editingMember, setEditingMember] = useState<string | 'new' | null>(null);
   const [currencyError, setCurrencyError] = useState<string | null>(null);
   const [currencySaving, setCurrencySaving] = useState(false);
@@ -115,17 +115,23 @@ export function Settings() {
     }
   }
 
-  function exportCsv() {
-    const blob = new Blob([buildCsv(data)], { type: 'text/csv;charset=utf-8' });
+  /** Hands the browser a CSV file to save. `suffix` goes after the group's name in the file name. */
+  function download(csv: string, suffix = '') {
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `pass-tracker-${data.group.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.csv`;
+    link.download = `pass-tracker-${data.group.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}${suffix}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
   }
+
+  // Two files, because the two kinds of row have nothing in common: purchases,
+  // uses and repayments in one, planned sessions in the other.
+  const exportCsv = () => download(buildCsv(data));
+  const exportSessionsCsv = () => download(buildSessionsCsv(data, today), '-sessions');
 
   return (
     <Screen title="Settings" tab="settings" base={base}>
@@ -237,7 +243,10 @@ export function Settings() {
           {zoneError && <Note tone="warning">{zoneError}</Note>}
         </div>
         <button type="button" className="link-row" onClick={exportCsv}>
-          Export everything as CSV
+          Export entries as CSV
+        </button>
+        <button type="button" className="link-row" onClick={exportSessionsCsv}>
+          Export sessions as CSV
         </button>
       </div>
 

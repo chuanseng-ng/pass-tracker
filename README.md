@@ -72,7 +72,8 @@ This README is for developers. **People using the app should read the
 - **Light and dark themes**, following the device or chosen per device.
 - **Installable** on iPhone and Android home screens; it reopens the last
   group that device used.
-- **CSV export** of every purchase, use and repayment.
+- **CSV export** in two files: every purchase, use and repayment, and every
+  planned session with its answers and what was logged from it.
 
 There are **no logins yet**. Each group has one long, unguessable link, and
 anyone who has it can read and change that group's data.
@@ -668,8 +669,7 @@ against the new database; the reverse is not true.
   re-read it on their own schedule: Google Calendar can take several hours,
   and none of them can be told to refresh from here.
 - The feed holds planned sessions only, and only those its member is Going or
-  Interested for. Past climbing from logged uses is not in it. Sessions are
-  not in the CSV export.
+  Interested for. Past climbing from logged uses is not in it.
 - Anyone who has a member's feed address can read that member's planned
   sessions until the link is reset. It gives no other access.
 - A session with a start time but no end is shown as two hours long in a

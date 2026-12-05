@@ -640,8 +640,14 @@ purchase.
   sessions in your own calendar app, for the name the device is Viewing as,
   with **Copy link** and **Reset link**. See
   [Your calendar feed](#your-calendar-feed-subscribe-once).
-- **Export everything as CSV**: downloads all purchases, uses and repayments
-  as one file you can open in a spreadsheet, for your own backup.
+- **Export entries as CSV**: downloads all purchases, uses and repayments as
+  one file you can open in a spreadsheet, for your own backup.
+- **Export sessions as CSV**: downloads every planned session as a second
+  file, one row per session: the date, times and time zone, the gym and
+  outlet (or the one-time place), whether it was planned, climbed or not
+  logged, who was Going, Interested or couldn't go, who logged a use from it
+  and how many passes, the note, and who planned it. Together the two files
+  hold everything the group has entered.
 
 ## Starting a new group
 
