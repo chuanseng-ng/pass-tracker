@@ -291,7 +291,18 @@ export function createLocalAdapter(storage?: KeyValueStore): DataApi {
           throw new Error('Expiry cannot be before the purchase date');
         }
         const { id, ...fields } = input;
-        if (id) return Object.assign(find(data.purchases, id, 'Purchase'), fields);
+        if (id) {
+          const stored = find(data.purchases, id, 'Purchase');
+          // Same rule as the database: a price is in its gym's currency, so a
+          // purchase that keeps a price cannot move to a gym in another one.
+          if (stored.total_price_cents !== null && input.total_price_cents !== null && input.gym_id !== stored.gym_id) {
+            const currencyOf = (gymId: string) => data.gyms.find((g) => g.id === gymId)?.currency ?? data.group.currency;
+            if (currencyOf(input.gym_id) !== currencyOf(stored.gym_id)) {
+              throw new Error('Purchase price is in another currency: clear the price before moving it to a gym that uses a different currency');
+            }
+          }
+          return Object.assign(stored, fields);
+        }
         const row = { id: uuid(), group_id: data.group.id, ...fields, created_at: now() };
         data.purchases.push(row);
         return row;

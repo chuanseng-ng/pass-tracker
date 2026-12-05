@@ -421,6 +421,61 @@ select pg_temp.check_true(
   public.save_gym((select v from t where k = 'tok_c'), (select v from t where k = 'gym_jp')::uuid, 'Tokyo Wall', null) ->> 'currency' = 'JPY',
   'a locked gym can still be saved with the oldest argument list');
 
+-- 7c/b2. Guard (c): a priced purchase cannot move to a gym in another currency.
+-- Group C's main currency is MYR; Home Wall and Side Wall use it, Tokyo Wall is JPY.
+insert into t select 'buy_move', public.save_purchase(
+  (select v from t where k = 'tok_c'), null, (select v from t where k = 'gym_jp')::uuid, null,
+  (select v from t where k = 'eli')::uuid, date '2030-03-02', 3, 9000, null) ->> 'id';
+select pg_temp.expect_error(
+  format($$select public.save_purchase(%L, %L, %L, null, %L, date '2030-03-02', 3, 9000, null)$$,
+    (select v from t where k = 'tok_c'), (select v from t where k = 'buy_move'), (select v from t where k = 'gym_home'),
+    (select v from t where k = 'eli')),
+  'guard (c): a priced purchase cannot move to a gym in another currency with its price');
+select pg_temp.expect_error(
+  format($$select public.save_purchase(%L, %L, %L, null, %L, date '2030-03-02', 3, 500, null)$$,
+    (select v from t where k = 'tok_c'), (select v from t where k = 'buy_move'), (select v from t where k = 'gym_home'),
+    (select v from t where k = 'eli')),
+  'guard (c): nor with a different price sent in the same save');
+select pg_temp.check_true(
+  (select count(*) = 1 from json_array_elements(public.get_group_data((select v from t where k = 'tok_c')) -> 'purchases') p
+   where p ->> 'id' = (select v from t where k = 'buy_move')
+     and p ->> 'gym_id' = (select v from t where k = 'gym_jp') and p ->> 'total_price_cents' = '9000'),
+  'a refused move leaves the purchase at its gym with its price');
+select pg_temp.check_true(
+  public.save_purchase(
+    (select v from t where k = 'tok_c'), (select v from t where k = 'buy_move')::uuid, (select v from t where k = 'gym_jp')::uuid, null,
+    (select v from t where k = 'eli')::uuid, date '2030-03-03', 4, 9500, null) ->> 'total_price_cents' = '9500',
+  'a priced purchase can still be edited, price included, while it stays at its gym');
+insert into t select 'buy_same', public.save_purchase(
+  (select v from t where k = 'tok_c'), null, (select v from t where k = 'gym_home')::uuid, null,
+  (select v from t where k = 'eli')::uuid, date '2030-03-02', 2, 1000, null) ->> 'id';
+select pg_temp.check_true(
+  (select r ->> 'gym_id' = (select v from t where k = 'gym_old5') and r ->> 'total_price_cents' = '1000'
+   from public.save_purchase(
+     (select v from t where k = 'tok_c'), (select v from t where k = 'buy_same')::uuid, (select v from t where k = 'gym_old5')::uuid, null,
+     (select v from t where k = 'eli')::uuid, date '2030-03-02', 2, 1000, null) r),
+  'a priced purchase can move between gyms that share a currency');
+select pg_temp.check_true(
+  (select r ->> 'gym_id' = (select v from t where k = 'gym_home') and r ->> 'total_price_cents' is null
+   from public.save_purchase(
+     (select v from t where k = 'tok_c'), (select v from t where k = 'buy_move')::uuid, (select v from t where k = 'gym_home')::uuid, null,
+     (select v from t where k = 'eli')::uuid, date '2030-03-03', 4, null, null) r),
+  'the move is allowed when the price is cleared in the same save');
+select pg_temp.check_true(
+  (select r ->> 'gym_id' = (select v from t where k = 'gym_jp') and r ->> 'total_price_cents' = '7000'
+   from public.save_purchase(
+     (select v from t where k = 'tok_c'), (select v from t where k = 'buy_move')::uuid, (select v from t where k = 'gym_jp')::uuid, null,
+     (select v from t where k = 'eli')::uuid, date '2030-03-03', 4, 7000, null) r),
+  'a purchase with no price can move to a gym in another currency and take a price there');
+select pg_temp.expect_error(
+  format($$select public.save_purchase(%L, %L, %L, null, %L, date '2030-03-03', 4, 7000, null)$$,
+    (select v from t where k = 'tok_c'), (select v from t where k = 'buy_move'), (select v from t where k = 'gym'),
+    (select v from t where k = 'eli')),
+  'a purchase still cannot be moved to another group''s gym');
+-- Remove these two so the checks below start from the same rows as before.
+select public.delete_purchase((select v from t where k = 'tok_c'), (select v from t where k = 'buy_move')::uuid);
+select public.delete_purchase((select v from t where k = 'tok_c'), (select v from t where k = 'buy_same')::uuid);
+
 -- 7c/c. A repayment's currency.
 insert into t select 'pay_old', public.save_repayment(
   (select v from t where k = 'tok_c'), null, (select v from t where k = 'fay')::uuid, (select v from t where k = 'eli')::uuid,

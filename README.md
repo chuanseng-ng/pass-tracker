@@ -210,11 +210,13 @@ purchase, and a group's main currency once it has a priced purchase at a gym
 with no currency of its own or a repayment in the main currency. The local
 adapter mirrors both rules.
 
-One related case is guarded in the app only: the Edit purchase form refuses to
-move a purchase that has a price to a gym with a different currency until the
-price is cleared (`src/screens/PurchaseForm.tsx`). `save_purchase` itself does
-not check this, so a caller that bypasses the form could still relabel a price
-that way.
+For the same reason a purchase that has a price cannot be moved to a gym with
+a different currency while it keeps a price: the price has to be cleared
+first, and can then be entered again in the new currency. The Edit purchase
+form says so as soon as such a gym is picked (`src/screens/PurchaseForm.tsx`),
+`save_purchase` refuses it in the database, and the local adapter mirrors the
+rule. A purchase with no price, and a move between gyms that share a
+currency, are unaffected.
 
 ### Data model
 
@@ -644,6 +646,7 @@ against the new database; the reverse is not true.
 | `20261130000000_currencies.sql` | A main currency per group (`create_group` takes one; `set_group_currency` changes it), a currency per gym and per repayment, and the guards against relabelling amounts |
 | `20261204000000_sessions.sql` | Planned sessions and answers (`save_session`, `delete_session`, `set_session_attendance`), a time zone per group (`create_group` takes one; `set_group_time_zone` changes it) and per gym (`save_gym`), and uses linked to a session (`save_use`) |
 | `20261205000000_calendar_feed.sql` | A calendar feed key per member (`members.calendar_feed_key`), `get_calendar_feed_key` and `reset_calendar_feed_key` (group link + member), and `get_calendar_feed` (feed key only), which returns one member's Going and Interested sessions |
+| `20261206000000_purchase_currency_guard.sql` | `save_purchase` refuses to move a purchase that keeps a price to a gym in another currency |
 
 ## Known limits
 

@@ -382,6 +382,30 @@ describe('the group’s main currency', () => {
 describe('the guards in the local adapter (mirroring the database)', () => {
   beforeEach(addTwoCurrencyHistory);
 
+  it('refuses to move a priced purchase to a gym in another currency, unless the price is cleared', async () => {
+    const { api, token, ids } = group;
+    const data = await group.data();
+    const mainCurrency = data.group.currency;
+    const currencyOf = (gymId: string) => data.gyms.find((g) => g.id === gymId)?.currency ?? mainCurrency;
+    const priced = data.purchases.find((p) => p.gym_id === ids['KL Wall'] && p.total_price_cents !== null)!;
+    const elsewhere = data.gyms.find((g) => currencyOf(g.id) !== currencyOf(priced.gym_id))!;
+    const { id, gym_id, outlet_id, owner_id, purchased_on, pass_count, total_price_cents, expires_on } = priced;
+    const same = { id, gym_id, outlet_id, owner_id, purchased_on, pass_count, total_price_cents, expires_on };
+
+    const attempt = api.savePurchase(token, { ...same, gym_id: elsewhere.id, outlet_id: null });
+    await expect(attempt).rejects.toThrow('Purchase price is in another currency');
+    expect(friendlyError(await attempt.catch((e: unknown) => e))).toMatch(/^This purchase has a price.*Clear the price and save/);
+    await expect(api.savePurchase(token, { ...same, gym_id: elsewhere.id, outlet_id: null, total_price_cents: 1 })).rejects.toThrow(/another currency/);
+    expect((await group.data()).purchases.find((p) => p.id === id)).toMatchObject({ gym_id, total_price_cents });
+
+    // Staying at the gym, the price can still change.
+    await api.savePurchase(token, { ...same, total_price_cents: total_price_cents! + 100 });
+    // Moving is fine once the price is cleared, and a price can then be entered there.
+    await api.savePurchase(token, { ...same, gym_id: elsewhere.id, outlet_id: null, total_price_cents: null });
+    await api.savePurchase(token, { ...same, gym_id: elsewhere.id, outlet_id: null, total_price_cents: 5000 });
+    expect((await group.data()).purchases.find((p) => p.id === id)).toMatchObject({ gym_id: elsewhere.id, total_price_cents: 5000 });
+  });
+
   it('refuses to change the currency of a gym with a priced purchase, and says something a person can act on', async () => {
     const { api, token, ids } = group;
     const attempt = api.saveGym(token, { id: ids['KL Wall'], name: 'KL Wall', default_validity_days: null, currency: 'THB' });

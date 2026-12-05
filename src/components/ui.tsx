@@ -12,6 +12,10 @@ export function friendlyError(error: unknown): string {
   if (/group currency is locked/i.test(message)) {
     return 'This group already has prices or repayments in its main currency, so it can’t be changed: that would change what people owe. For a gym that charges another currency, set the currency on that gym instead.';
   }
+  // The third: a price cannot follow a purchase to a gym in another currency.
+  if (/price is in another currency/i.test(message)) {
+    return 'This purchase has a price, and the gym you chose uses a different currency. Nothing is converted, so it can’t be moved with its price. Clear the price and save, then enter it again in the new currency.';
+  }
   if (/three-letter code|_currency_code/i.test(message)) return 'Choose a currency from the list.';
   if (/unknown time zone/i.test(message)) return 'Choose a time zone from the list.';
   if (/session gym is locked/i.test(message)) {
