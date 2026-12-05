@@ -72,8 +72,7 @@ This README is for developers. **People using the app should read the
 - **Light and dark themes**, following the device or chosen per device.
 - **Installable** on iPhone and Android home screens; it reopens the last
   group that device used.
-- **CSV export** of everything, and a one-off **import from the old
-  spreadsheet**.
+- **CSV export** of every purchase, use and repayment.
 
 There are **no logins yet**. Each group has one long, unguessable link, and
 anyone who has it can read and change that group's data.
@@ -149,7 +148,7 @@ flowchart LR
   through `SECURITY DEFINER` Postgres functions that take the token and
   resolve it to a group first (`supabase/migrations/`). `members.user_id` is
   already there for individual logins later.
-- **Data access**: the UI and the import script only use the `DataApi`
+- **Data access**: the UI only uses the `DataApi`
   interface (`src/data/api.ts`). `rpcAdapter` calls the Postgres functions;
   `localAdapter` keeps data in the browser or in memory for development and
   tests only.
@@ -449,8 +448,8 @@ src/state/       the loaded group and its computed ledger
 worker/          the Cloudflare Worker that serves the calendar feeds
                  (feed.ts; index.ts is the entry point) and its tests
 supabase/        config, migrations, SQL checks
-scripts/         spreadsheet import, local helpers
-tests/           the session rules through the DataApi, and the opt-in real-workbook check
+scripts/         the local stand-in for the Supabase Data API (dev:rpc)
+tests/           the session rules through the DataApi
 e2e/             Playwright walk-through, the currency, session and calendar
                  link checks, and the calendar feed check (no browser)
 public/          icons, manifest, service worker, host headers
@@ -567,8 +566,7 @@ VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=local-dev npm ru
   (`worker/feed.test.ts`);
 - the punch card (`src/components/PunchCard.test.tsx`);
 - the Log a use, Add purchase and gym forms and the start page
-  (`src/screens/*.test.tsx`);
-- the spreadsheet row mapping (`scripts/lib/mapWorkbook.test.ts`).
+  (`src/screens/*.test.tsx`).
 
 `npm run test:sql` needs a superuser connection to a database that has every
 migration applied (path B: `postgres://postgres:postgres@127.0.0.1:54322/postgres`).
@@ -611,52 +609,11 @@ A second workflow, `.github/workflows/keep-alive.yml`, is not a check: it
 calls the database twice a week so a free-plan Supabase project is not paused
 (see the deployment guide).
 
-## Importing the old spreadsheet
-
-A one-off script loads the tracking workbook into an **existing, empty**
-group. Create the group in the app first, then:
-
-```sh
-# through the Supabase API (local stack or hosted project)
-SUPABASE_URL=... SUPABASE_ANON_KEY=... npm run import:xlsx -- /path/to/workbook.xlsx <token or share link>
-
-# or straight to a local Postgres (path C)
-DATABASE_URL=... npm run import:xlsx -- /path/to/workbook.xlsx <token or share link>
-```
-
-`--dry-run` only reads the workbook and reports what it found. The script
-refuses to import into a group that already has entries unless `--force` is
-given. Afterwards it prints the remaining passes as the app computes them and
-compares them with the workbook's own "All Passes" table; it exits non-zero if
-they differ.
-
-What it maps (see `scripts/lib/mapWorkbook.ts`):
-
-- `Ref`: members from the `Owner` column, outlets from the per-gym columns.
-- Each `<gym>_Tracking` sheet: `Add` rows become purchases with no price and
-  no expiry; `Minus` rows become uses by the owner.
-- The opening balance in `Ref` columns A–B becomes one purchase per person at
-  S$17.45 per pass, dated at the earliest date in that gym's sheet (the real
-  purchase date is not in the workbook).
-- Gym default validity and colour are left unset.
-
-**The workbook is private. Keep it outside this repository** (`*.xlsx` and
-`*.csv` are git-ignored as a backstop). To check the import against the real
-file without adding any real data to the repo:
-
-```sh
-PASS_TRACKER_WORKBOOK=/path/to/workbook.xlsx npm test
-# optionally also through the Postgres functions (leaves a test group behind):
-PASS_TRACKER_WORKBOOK=... PASS_TRACKER_TEST_DATABASE_URL=postgres://... npm test
-```
-
-That test is skipped when the variable is not set.
-
 ## Deploying
 
 Step-by-step instructions are in **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**:
 creating the Supabase project, applying the migrations, publishing the site to
-Cloudflare, importing the spreadsheet, and the scheduled keep-alive.
+Cloudflare, and the scheduled keep-alive.
 
 In short:
 
@@ -696,7 +653,6 @@ against the new database; the reverse is not true.
   totalled, and a currency is set per gym, not per purchase.
 - A gym's currency, and a group's main currency, cannot be changed once
   priced entries exist in it (see the ledger rules above).
-- The spreadsheet import always imports into the group's main currency.
 - Entries need an internet connection; only the app shell opens offline.
 - No notifications; expiry warnings show inside the app, and nobody is told
   when a session is planned, changed, cancelled or answered. A calendar app

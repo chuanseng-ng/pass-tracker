@@ -14,7 +14,7 @@ import type {
 } from '../core/ledger';
 
 /**
- * The one interface the UI (and the import script) uses to reach stored data.
+ * The one interface the UI uses to reach stored data.
  *
  * Two implementations exist:
  *   - rpcAdapter:   calls the Postgres functions (through Supabase in the app,

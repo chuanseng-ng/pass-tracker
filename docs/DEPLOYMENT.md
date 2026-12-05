@@ -189,7 +189,7 @@ another host you would need to run `worker/feed.ts` (a standard
    | --- | --- |
    | The app's page (HTML) instead of calendar text | The Worker is not deployed: `wrangler.jsonc` was changed, or the site is on a host without it. |
    | `503` "not set up on this site" | The build had no `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`. Set them and build again. |
-   | `502` "could not be read just now" | The Worker could not reach Supabase, or the calendar migration is missing: run `npx supabase db push`. A paused Supabase project also shows this (step 7). |
+   | `502` "could not be read just now" | The Worker could not reach Supabase, or the calendar migration is missing: run `npx supabase db push`. A paused Supabase project also shows this (step 6). |
    | `404` for a link copied a moment ago | The link was reset, or that member was deactivated. Copy it again from Settings. |
 
    Settings showing a warning instead of a link in **Calendar feed** also
@@ -200,25 +200,7 @@ it can read and change that group's data. Share it privately. A calendar feed
 link is different: it is a separate key per member that can only read that
 member's planned sessions, so it is safe to paste into a calendar service.
 
-## 6. Bring in the old spreadsheet (optional, once)
-
-Create your group in the live app first (step 5), then from the repository
-folder:
-
-```sh
-SUPABASE_URL=https://<project-ref>.supabase.co SUPABASE_ANON_KEY=<anon key> npm run import:xlsx -- /path/to/workbook.xlsx <group link>
-```
-
-Add `--dry-run` first to see what would be imported without writing anything.
-The script only imports into an empty group, and afterwards compares the
-remaining passes with the workbook's own totals. Keep the workbook outside the
-repository.
-
-Imported purchases have no price and no expiry (the spreadsheet did not record
-them). Set them in the app under **History**; amounts owed for those passes
-stay "not priced" until you do.
-
-## 7. Stop Supabase pausing the project
+## 6. Stop Supabase pausing the project
 
 Supabase pauses free-plan projects after about a week with too little database
 activity. A paused project keeps its data but the app stops working until
