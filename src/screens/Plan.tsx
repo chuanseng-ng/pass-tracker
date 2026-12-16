@@ -344,7 +344,7 @@ export function Plan() {
                       <span className="visits-place-in">
                         <span className="dot" aria-hidden="true" />
                         <span className="visits-place-text">
-                          <span className="visits-name">{[gymName(row.gymId), outletName(row.outletId)].filter(Boolean).join(' · ')}</span>
+                          <PlaceName gym={gymName(row.gymId)} outlet={outletName(row.outletId)} />
                           <span className="sub">{lastClimbedLabel(row, today)}</span>
                         </span>
                       </span>
@@ -376,5 +376,23 @@ export function Plan() {
         See your sessions in your own calendar app
       </Link>
     </Screen>
+  );
+}
+
+/**
+ * "Gym · Outlet" for the grid's narrow first column. The dot is tied to the
+ * outlet's first word, so the name can wrap anywhere else but never leaves
+ * the dot on a line of its own. The text reads the same as a plain join.
+ */
+function PlaceName({ gym, outlet }: { gym: string; outlet: string | null }) {
+  if (!outlet) return <span className="visits-name">{gym}</span>;
+  const space = outlet.indexOf(' ');
+  const first = space === -1 ? outlet : outlet.slice(0, space);
+  const rest = space === -1 ? '' : outlet.slice(space);
+  return (
+    <span className="visits-name">
+      {gym} <span className="visits-outlet">· {first}</span>
+      {rest}
+    </span>
   );
 }

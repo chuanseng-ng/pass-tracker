@@ -1464,6 +1464,11 @@ button.row:focus-visible,
   flex-direction: column;
   gap: 1px;
 }
+/* The dot and the outlet's first word stay together, so a wrapped place name
+   never leaves the dot on a line of its own. */
+.visits-outlet {
+  white-space: nowrap;
+}
 .visits-name {
   font-size: 14px;
   font-weight: 600;
