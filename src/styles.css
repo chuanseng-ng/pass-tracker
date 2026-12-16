@@ -247,6 +247,8 @@ p {
 .bottom {
   position: sticky;
   bottom: 0;
+  /* Always above the page it sits over, whatever layers that page uses. */
+  z-index: 2;
   background: var(--ground);
 }
 
@@ -1401,6 +1403,9 @@ button.row:focus-visible,
   /* Positioned, so the hidden full names and "never" scroll with their cells
      instead of widening the page. */
   position: relative;
+  /* Keeps the sticky Place column's layer inside the card, so it scrolls
+     under the bottom tab row rather than over it. */
+  isolation: isolate;
   max-width: 100%;
   overflow-x: auto;
 }

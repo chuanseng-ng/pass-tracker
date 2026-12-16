@@ -340,6 +340,20 @@ try {
   await page.locator('.visits tbody tr', { hasText: 'Summit Yard' }).locator(`td[title^="Ben: 2 visits, last "]`).waitFor();
   await page.getByText('Number of days each person climbed there.').waitFor();
   await noSidewaysScroll('Plan');
+  // Scrolled under the bottom tab row, the grid's pinned Place column must
+  // stay beneath it.
+  const onTop = await page.evaluate(() => {
+    const cell = document.querySelector('.visits thead .visits-place');
+    const bar = document.querySelector('.tabs').getBoundingClientRect();
+    window.scrollBy({ top: cell.getBoundingClientRect().top - bar.top, behavior: 'instant' });
+    const box = cell.getBoundingClientRect();
+    const y = bar.top + 10;
+    if (box.bottom <= y || box.top >= y) return 'not under the tab row';
+    const top = document.elementFromPoint(box.left + 20, y);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    return top.closest('.tabs') ? 'tabs' : 'grid';
+  });
+  if (onTop !== 'tabs') throw new Error(`With the grid scrolled under the tab row, the Place column is ${onTop === 'grid' ? 'drawn over it' : onTop}`);
   await shot('9-plan');
   done('Plan opens on this month with today selected: three gym dots, four cards, and a grid of five places by four people under "Last climbed"');
 
