@@ -350,15 +350,9 @@ export function Plan() {
                       </span>
                     </th>
                     {row.cells.map((cell, index) => (
-                      <td key={cell.climber} className={cell.visits === 0 ? 'visits-none' : undefined} title={visitLabel(on[index].name, cell, today)}>
-                        {cell.visits === 0 ? (
-                          <>
-                            <span aria-hidden="true">–</span>
-                            <span className="visually-hidden">never</span>
-                          </>
-                        ) : (
-                          cell.visits
-                        )}
+                      <td key={cell.climber} className={cell.there ? 'visits-there' : undefined} title={visitLabel(on[index].name, cell.there, row.date, today)}>
+                        {cell.there && <span aria-hidden="true">✓</span>}
+                        <span className="visually-hidden">{cell.there ? 'climbed' : 'not there'}</span>
                       </td>
                     ))}
                   </tr>
@@ -367,7 +361,7 @@ export function Plan() {
             </table>
           </div>
           <p className="hint" id="plan-last-hint">
-            Number of days each person climbed there.
+            A tick marks who climbed on each place’s latest day.
           </p>
         </section>
       )}

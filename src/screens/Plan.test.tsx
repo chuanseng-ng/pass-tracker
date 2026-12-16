@@ -34,7 +34,9 @@ const grid = () => screen.getByRole('table', { name: 'Last climbed' });
 /** The grid's body as text: the place, its date line, then a cell per person. */
 const gridRows = () => [...grid().querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((cell) => cell.textContent));
 const gridColumns = () => within(grid()).getAllByRole('columnheader').map((th) => th.querySelector('.visually-hidden')?.textContent ?? th.textContent);
-const NEVER = '–never';
+/** A cell of the grid: a tick for someone who was at the place's latest climb, nothing to see otherwise. */
+const YES = '✓climbed';
+const NO = 'not there';
 const openPlan = async (viewer?: string) => {
   group.open('/plan', viewer);
   await screen.findByRole('heading', { name: 'Plan' });
@@ -262,11 +264,11 @@ describe('Plan: last climbed', () => {
 
     expect(gridColumns()).toEqual(['Place', 'Ana', 'Ben', 'Cho']);
     expect(gridRows()).toEqual([
-      ['Boulder Hall17 Nov · 16 days ago', '1', '1', NEVER],
-      ['Cliff Lab21 Oct · 43 days ago', '1', NEVER, NEVER],
+      ['Boulder Hall17 Nov · 16 days ago', YES, NO, NO],
+      ['Cliff Lab21 Oct · 43 days ago', YES, NO, NO],
     ]);
     expect(within(grid()).queryByText('Granite Co')).not.toBeInTheDocument();
-    expect(screen.getByText('Number of days each person climbed there.')).toBeInTheDocument();
+    expect(screen.getByText('A tick marks who climbed on each place’s latest day.')).toBeInTheDocument();
     // Each place carries its gym's colour dot.
     const dots = [...grid().querySelectorAll<HTMLElement>('tbody th')].map((th) => th.style.getPropertyValue('--gym-l'));
     expect(dots).toEqual(['#2F6FDE', '#C2410C']);
@@ -279,7 +281,7 @@ describe('Plan: last climbed', () => {
     expect(gridRows().map((row) => row[0])).toEqual(['Cliff Lab3 Dec · today', 'Boulder Hall2 Dec · yesterday']);
   });
 
-  it('counts the days each person climbed at a place, not uses or passes, and leaves out the future', async () => {
+  it('ticks who climbed on each place’s latest day, whatever was used before, and leaves out the future', async () => {
     await climb('2026-11-04', 'Boulder Hall', 'Ana', 1, 'East');
     await climb('2026-11-17', 'Boulder Hall', 'Ana', 3, 'East');
     await climb('2026-11-17', 'Boulder Hall', 'Ana', 1, 'East');
@@ -290,8 +292,8 @@ describe('Plan: last climbed', () => {
     await openPlan();
 
     expect(gridRows()).toEqual([
-      ['Boulder Hall · East17 Nov · 16 days ago', '2', '1', NEVER],
-      ['Boulder Hall10 Nov · 23 days ago', NEVER, '1', NEVER],
+      ['Boulder Hall · East17 Nov · 16 days ago', YES, YES, NO],
+      ['Boulder Hall10 Nov · 23 days ago', NO, YES, NO],
     ]);
   });
 
@@ -303,7 +305,7 @@ describe('Plan: last climbed', () => {
 
     const table = grid();
     expect(table.tagName).toBe('TABLE');
-    expect(table).toHaveAccessibleDescription('Number of days each person climbed there.');
+    expect(table).toHaveAccessibleDescription('A tick marks who climbed on each place’s latest day.');
     expect(within(screen.getByRole('region', { name: 'Last climbed' })).getByRole('heading', { name: 'Last climbed' })).toBeInTheDocument();
     const columns = within(table).getAllByRole('columnheader');
     expect(columns.map((th) => th.getAttribute('scope'))).toEqual(['col', 'col', 'col', 'col']);
@@ -315,12 +317,14 @@ describe('Plan: last climbed', () => {
     expect(within(table).getAllByRole('row')).toHaveLength(3);
 
     const cells = within(within(table).getAllByRole('row')[1]).getAllByRole('cell');
-    expect(cells.map((td) => td.getAttribute('title'))).toEqual(['Ana: 2 visits, last 17 Nov', 'Ben: never', 'Cho: never']);
-    // Never is a muted dash to the eye and the word to a screen reader, not a "0".
-    expect(cells[1]).toHaveClass('visits-none');
-    expect(cells[1].querySelector('[aria-hidden="true"]')).toHaveTextContent('–');
-    expect(within(cells[1]).getByText('never')).toHaveClass('visually-hidden');
-    expect(table).not.toHaveTextContent('0');
+    expect(cells.map((td) => td.getAttribute('title'))).toEqual(['Ana: climbed 17 Nov', 'Ben: not there 17 Nov', 'Cho: not there 17 Nov']);
+    // A tick to the eye and a word to a screen reader; an empty cell still says "not there".
+    expect(cells[0]).toHaveClass('visits-there');
+    expect(cells[0].querySelector('[aria-hidden="true"]')).toHaveTextContent('✓');
+    expect(within(cells[0]).getByText('climbed')).toHaveClass('visually-hidden');
+    expect(cells[1]).not.toHaveClass('visits-there');
+    expect(cells[1].querySelector('[aria-hidden="true"]')).toBeNull();
+    expect(within(cells[1]).getByText('not there')).toHaveClass('visually-hidden');
     // The card scrolls sideways when there are many people, so the keyboard can reach it.
     expect(table.parentElement).toHaveAttribute('tabindex', '0');
     expect(table.parentElement).toHaveAccessibleName('Last climbed');
@@ -372,9 +376,9 @@ describe('Plan: the People chips', () => {
     // Each outlet has its own row: Cliff Lab at Quay, and Cliff Lab with no outlet named.
     expect(gridColumns()).toEqual(['Place', 'Ana', 'Ben', 'Cho']);
     expect(gridRows()).toEqual([
-      ['Boulder Hall3 Dec · today', '2', NEVER, NEVER],
-      ['Cliff Lab · Quay3 Dec · today', NEVER, '1', NEVER],
-      ['Cliff Lab20 Nov · 13 days ago', NEVER, NEVER, '1'],
+      ['Boulder Hall3 Dec · today', YES, NO, NO],
+      ['Cliff Lab · Quay3 Dec · today', NO, YES, NO],
+      ['Cliff Lab20 Nov · 13 days ago', NO, NO, YES],
     ]);
   });
 
@@ -391,8 +395,8 @@ describe('Plan: the People chips', () => {
     expect(screen.queryByRole('link', { name: /Boulder Hall/ })).not.toBeInTheDocument();
     expect(gridColumns()).toEqual(['Place', 'Ben', 'Cho']);
     expect(gridRows()).toEqual([
-      ['Cliff Lab · Quay3 Dec · today', '1', NEVER],
-      ['Cliff Lab20 Nov · 13 days ago', NEVER, '1'],
+      ['Cliff Lab · Quay3 Dec · today', YES, NO],
+      ['Cliff Lab20 Nov · 13 days ago', NO, YES],
     ]);
 
     // Tapping again switches them back on.
@@ -409,7 +413,7 @@ describe('Plan: the People chips', () => {
     await user.click(chip('Ana'));
     await user.click(chip('Cho'));
     expect(dotsIn(day('Thursday 3 December, today, climbed at Cliff Lab'))).toBe(1);
-    expect(gridRows()).toEqual([['Cliff Lab · Quay3 Dec · today', '1']]);
+    expect(gridRows()).toEqual([['Cliff Lab · Quay3 Dec · today', YES]]);
 
     // Cho climbed on Ben's pass: it is Cho's day, not Ben's.
     await user.click(chip('Ben'));
@@ -417,7 +421,7 @@ describe('Plan: the People chips', () => {
     expect(chips()).toEqual(['Ana (off)', 'Ben (off)', 'Cho', 'All']);
     expect(day('Thursday 3 December, today, no climbing logged')).toBeInTheDocument();
     expect(screen.getByText('No climbing logged on this day.')).toBeInTheDocument();
-    expect(gridRows()).toEqual([['Cliff Lab20 Nov · 13 days ago', '1']]);
+    expect(gridRows()).toEqual([['Cliff Lab20 Nov · 13 days ago', YES]]);
   });
 
   it('compares two people side by side, showing a place only one of them has been to', async () => {
@@ -434,13 +438,16 @@ describe('Plan: the People chips', () => {
     expect(gridColumns()).toEqual(['Place', 'Ana', 'Ben']);
     // Cho's place is gone, and each row's date is the latest among Ana and Ben.
     expect(gridRows()).toEqual([
-      ['Cliff Lab · Quay25 Nov · 8 days ago', NEVER, '1'],
-      ['Boulder Hall · East17 Nov · 16 days ago', '2', '1'],
+      ['Cliff Lab · Quay25 Nov · 8 days ago', NO, YES],
+      ['Boulder Hall · East17 Nov · 16 days ago', YES, NO],
     ]);
     const quay = within(within(grid()).getByRole('row', { name: /Cliff Lab · Quay/ })).getAllByRole('cell');
-    expect(quay.map((td) => td.getAttribute('title'))).toEqual(['Ana: never', 'Ben: 1 visit, last 25 Nov']);
-    expect(quay[0]).toHaveClass('visits-none');
-    expect(quay[1]).not.toHaveClass('visits-none');
+    expect(quay.map((td) => td.getAttribute('title'))).toEqual(['Ana: not there 25 Nov', 'Ben: climbed 25 Nov']);
+    expect(quay[0]).not.toHaveClass('visits-there');
+    expect(quay[1]).toHaveClass('visits-there');
+    // Ben climbed at East too, but a week before its latest day, so he has no tick there.
+    const east = within(within(grid()).getByRole('row', { name: /Boulder Hall · East/ })).getAllByRole('cell');
+    expect(east.map((td) => td.getAttribute('title'))).toEqual(['Ana: climbed 17 Nov', 'Ben: not there 17 Nov']);
   });
 
   it('"All" switches everyone back on and then goes away', async () => {
@@ -476,7 +483,7 @@ describe('Plan: the People chips', () => {
 
     await user.click(chip('Ben'));
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    expect(gridRows()).toEqual([['Cliff Lab · Quay3 Dec · today', '1']]);
+    expect(gridRows()).toEqual([['Cliff Lab · Quay3 Dec · today', YES]]);
   });
 
   it('adds "Outside the group" only when someone outside the group has climbed', async () => {
@@ -493,16 +500,16 @@ describe('Plan: the People chips', () => {
     const outside = within(grid()).getByRole('columnheader', { name: 'Outside the group' });
     expect(outside.querySelector('[aria-hidden="true"]')).toHaveTextContent('Outside');
     expect(gridRows()).toEqual([
-      ['Cliff Lab2 Dec · yesterday', NEVER, NEVER, NEVER, '1'],
-      ['Boulder Hall1 Dec · 2 days ago', '1', NEVER, NEVER, NEVER],
+      ['Cliff Lab2 Dec · yesterday', NO, NO, NO, YES],
+      ['Boulder Hall1 Dec · 2 days ago', YES, NO, NO, NO],
     ]);
 
     await user.click(chip('Outside the group'));
     expect(day('Wednesday 2 December, no climbing logged')).toBeInTheDocument();
-    expect(gridRows()).toEqual([['Boulder Hall1 Dec · 2 days ago', '1', NEVER, NEVER]]);
+    expect(gridRows()).toEqual([['Boulder Hall1 Dec · 2 days ago', YES, NO, NO]]);
     for (const name of ['Ana', 'Ben', 'Cho', 'Outside the group']) await user.click(chip(name));
     expect(dotsIn(day('Wednesday 2 December, climbed at Cliff Lab'))).toBe(1);
-    expect(gridRows()).toEqual([['Cliff Lab2 Dec · yesterday', '1']]);
+    expect(gridRows()).toEqual([['Cliff Lab2 Dec · yesterday', YES]]);
   });
 
   it('keeps a former member who climbed or answered a session, and leaves out one who did neither', async () => {
@@ -524,7 +531,7 @@ describe('Plan: the People chips', () => {
     await openPlan();
 
     expect(chips()).toEqual(['Ana', 'Ben', 'Cho', 'Dev', 'Eli']);
-    expect(gridRows()).toEqual([['Boulder Hall17 Nov · 16 days ago', NEVER, NEVER, NEVER, '1', NEVER]]);
+    expect(gridRows()).toEqual([['Boulder Hall17 Nov · 16 days ago', NO, NO, NO, YES, NO]]);
   });
 
   it('is not kept between visits: everyone is on again when Plan is reopened', async () => {

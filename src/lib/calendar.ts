@@ -206,61 +206,45 @@ export function lastClimbedLabel(last: LastClimb, today: ISODate): string {
   return `${shortDate(last.date, today)} · ${agoLabel(last.daysAgo)}`;
 }
 
-/** One person's visits to one place. */
+/** Whether one person was at a place's latest climb. */
 export interface VisitCell {
   /** A member id, or OUTSIDE. */
   climber: string;
-  /** Distinct days this person climbed there; 0 = never. */
-  visits: number;
-  /** The latest of those days, or null for never. */
-  last: ISODate | null;
+  /** True when this person climbed there on the row's date. */
+  there: boolean;
 }
 
-/** A row of the "Last climbed" grid: a place, and each selected climber's visits to it. */
+/** A row of the "Last climbed" grid: a place, and which selected climbers were at its latest climb. */
 export interface PlaceVisits extends LastClimb {
   /** One per selected climber, in the order they were given. */
   cells: VisitCell[];
 }
 
 /**
- * Who has climbed where, over everything logged: a row per gym and outlet
- * that any of `climbers` (member ids, and OUTSIDE) has climbed at, with each
- * climber's number of visits there.
+ * Who was at each place's latest climb: a row per gym and outlet that any of
+ * `climbers` (member ids, and OUTSIDE) has climbed at, and for each climber
+ * whether they climbed there on the row's date.
  *
- * A visit is a distinct day that person climbed at that place: two uses on
- * one day, or one use of several passes, is still one visit. Rows, their date
- * and their order are `lastClimbed` of the selected climbers' uses: latest
- * day first, uses with no outlet as a row of their own, and uses dated after
- * today left out. Climbers who are not selected count for nothing.
+ * Rows, their date and their order are `lastClimbed` of the selected
+ * climbers' uses: the latest day any of them climbed there, latest first,
+ * uses with no outlet as a row of their own, and uses dated after today left
+ * out. So every row has at least one climber who was there. Earlier climbs
+ * at the place, and climbers who are not selected, count for nothing.
  */
 export function visitGrid(uses: readonly CalendarUse[], climbers: readonly string[], today: ISODate): PlaceVisits[] {
   const kept = usesClimbedBy(uses, new Set(climbers)).filter((u) => u.used_on <= today);
-  const placeKey = (gymId: string, outletId: string | null) => `${gymId}\u0000${outletId ?? ''}`;
-  /** place, then climber, then the days that climber was there. */
-  const days = new Map<string, Map<string, Set<ISODate>>>();
-  for (const use of kept) {
-    const key = placeKey(use.gym_id, use.outlet_id);
-    let place = days.get(key);
-    if (!place) days.set(key, (place = new Map()));
-    const climber = climberKey(use.used_by_id);
-    let seen = place.get(climber);
-    if (!seen) place.set(climber, (seen = new Set()));
-    seen.add(use.used_on);
-  }
-  return lastClimbed(kept, today).map((row) => {
-    const place = days.get(placeKey(row.gymId, row.outletId));
-    const cells = climbers.map((climber): VisitCell => {
-      const seen = [...(place?.get(climber) ?? [])];
-      return { climber, visits: seen.length, last: seen.reduce<ISODate | null>((a, b) => (a === null || b > a ? b : a), null) };
-    });
-    return { ...row, cells };
-  });
+  const key = (gymId: string, outletId: string | null, day: ISODate, climber: string) => [gymId, outletId ?? '', day, climber].join('\u0000');
+  /** Every place, day and climber that has a use. */
+  const climbed = new Set(kept.map((use) => key(use.gym_id, use.outlet_id, use.used_on, climberKey(use.used_by_id))));
+  return lastClimbed(kept, today).map((row) => ({
+    ...row,
+    cells: climbers.map((climber): VisitCell => ({ climber, there: climbed.has(key(row.gymId, row.outletId, row.date, climber)) })),
+  }));
 }
 
-/** What a cell of the grid says in full: "PW: 3 visits, last 17 Nov", "PW: never". */
-export function visitLabel(name: string, cell: Pick<VisitCell, 'visits' | 'last'>, today: ISODate): string {
-  if (cell.last === null) return `${name}: never`;
-  return `${name}: ${plural(cell.visits, 'visit')}, last ${shortDate(cell.last, today)}`;
+/** What a cell of the grid says in full: "PW: climbed 17 Nov", "PW: not there 17 Nov". */
+export function visitLabel(name: string, there: boolean, date: ISODate, today: ISODate): string {
+  return `${name}: ${there ? 'climbed' : 'not there'} ${shortDate(date, today)}`;
 }
 
 /** Longest name a column of the grid is headed with before it is shortened. */

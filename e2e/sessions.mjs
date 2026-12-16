@@ -96,7 +96,7 @@ const people = page.getByRole('group', { name: 'People' });
 const chip = (name) => people.getByRole('button', { name, exact: true });
 /**
  * The "Last climbed" grid as text: the column headings, then per row the
- * place, how long ago, and each person's visits ("never" for none).
+ * place, how long ago, and for each person "climbed" (a tick) or "not there".
  */
 const gridOf = () =>
   page.evaluate(() => {
@@ -317,13 +317,14 @@ try {
   if (!next[0].startsWith('Boulder Hall · East') || !next[0].endsWith('2:00 pm to 4:30 pm · 2 going')) throw new Error(`Next up starts with "${next[0]}"`);
   if (!next[2].startsWith('Cliff Lab') || !next[2].includes('time to be decided')) throw new Error(`The day-only session reads "${next[2]}"`);
   if (!next[3].includes('7:00 pm to 9:30 pm Tokyo time')) throw new Error(`The Tokyo session reads "${next[3]}"`);
-  // Everyone is on: "Last climbed" counts the days each person climbed at each place.
+  // Everyone is on: "Last climbed" ticks who climbed on each place's latest day
+  // (Cho was at Boulder Hall too, but three days before Ana).
   same(await people.locator('button[aria-pressed="true"]').allTextContents(), ['Ana', 'Ben', 'Cho'], 'The People switched on');
   same(
     await gridOf(),
     [
       ['Place', 'Ana', 'Ben', 'Cho'],
-      ['Boulder Hall', '3 days ago', '2', 'never', '1'],
+      ['Boulder Hall', '3 days ago', 'climbed', 'not there', 'not there'],
     ],
     '"Last climbed" before the sessions',
   );
@@ -409,8 +410,8 @@ try {
     await gridOf(),
     [
       ['Place', 'Ana', 'Ben', 'Cho'],
-      ['Boulder Hall · East', 'today', 'never', '1', 'never'],
-      ['Boulder Hall', '3 days ago', '2', 'never', '1'],
+      ['Boulder Hall · East', 'today', 'not there', 'climbed', 'not there'],
+      ['Boulder Hall', '3 days ago', 'climbed', 'not there', 'not there'],
     ],
     '"Last climbed" after logging',
   );
@@ -428,7 +429,7 @@ try {
   same([await dayCell(today).locator('.cal-dot').count(), await dayCell(today).locator('.cal-ring').count()], [1, 0], 'Today’s dot and ring with only Cho on');
   same(await page.locator('.session-card .row-title').allTextContents(), ['Boulder Hall · East Climbed'], 'Today’s cards with only Cho on');
   if ((await page.locator('.session-card').first().textContent()).includes('pass used')) throw new Error('Ben’s use shows with only Cho on');
-  same(await gridOf(), [['Place', 'Cho'], ['Boulder Hall', '6 days ago', '1']], '"Last climbed" with only Cho on');
+  same(await gridOf(), [['Place', 'Cho'], ['Boulder Hall', '6 days ago', 'climbed']], '"Last climbed" with only Cho on');
   // Ana and Ben together: both sessions (Ana is going to the evening one), and their own climbing.
   await chip('Cho').click();
   await chip('Ana').click();
@@ -439,8 +440,8 @@ try {
     await gridOf(),
     [
       ['Place', 'Ana', 'Ben'],
-      ['Boulder Hall · East', 'today', 'never', '1'],
-      ['Boulder Hall', '3 days ago', '2', 'never'],
+      ['Boulder Hall · East', 'today', 'not there', 'climbed'],
+      ['Boulder Hall', '3 days ago', 'climbed', 'not there'],
     ],
     '"Last climbed" with Ana and Ben on',
   );

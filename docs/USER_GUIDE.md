@@ -282,8 +282,8 @@ logged.
 - **Tap a day** to see it underneath: first its sessions, then anything
   climbed that day outside a session.
 - **Next up** lists the next few sessions from today onward, soonest first.
-- **Last climbed**, at the bottom, is a grid of who has climbed where. See
-  [Who has climbed where](#who-has-climbed-where) below.
+- **Last climbed**, at the bottom, is a grid of who was at each place's latest
+  climb. See [Who climbed there last](#who-climbed-there-last) below.
 - The **People** chips at the top choose whose climbing and sessions you see.
   See [Choosing people](#choosing-people) below.
 
@@ -322,9 +322,9 @@ everyone is on.
 The choice is not remembered: everyone is on again the next time you open
 Plan.
 
-### Who has climbed where
+### Who climbed there last
 
-![Plan with nothing planned: the People chips, a dot per gym climbed, the chosen day's entries, and the Last climbed grid of places by people](images/9-plan.png)
+![Plan with nothing planned: the People chips, a dot per gym climbed, the chosen day's entries, and the Last climbed grid ticking who was at each place's latest climb](images/9-plan.png)
 
 **Last climbed** is a grid covering everything ever logged, not just the month
 on show.
@@ -337,17 +337,18 @@ on show.
   place is first.
 - There is **a column for each chosen person**. A long name is shortened in
   the heading.
-- **The number** is how many days that person climbed at that place. Two
-  entries on one day, or one entry that used three passes, still count as one
-  day.
-- **A dash (–)** means that person has never climbed there, so the gaps show
-  who has not been somewhere yet.
+- **A tick (✓)** means that person climbed there on the date shown under the
+  place name, so each row shows who was at the latest climb. A blank means
+  they were not there that day, even if they climbed there before.
+- The latest climb is the latest among the chosen people. Switch someone off
+  and a row can move to an earlier date, when the people left on last climbed
+  there.
 - Uses dated after today are not counted.
 - With many people chosen, **swipe the grid sideways** to see the other
   columns; the place names stay where they are.
 
-Hold the pointer over a number on a computer to see that person's most recent
-date there ("Ben: 3 visits, last 17 Nov").
+Hold the pointer over a cell on a computer to see it in words ("Ben: climbed
+17 Nov", "Cho: not there 17 Nov").
 
 ### Planning a session
 

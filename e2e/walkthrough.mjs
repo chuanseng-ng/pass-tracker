@@ -63,7 +63,7 @@ const chip = (name) => people.getByRole('button', { name, exact: true });
 const chipsOn = () => people.locator('button[aria-pressed="true"]').allTextContents();
 /**
  * The "Last climbed" grid as text: the column headings, then per row the
- * place, how long ago, and each person's visits ("never" for none).
+ * place, how long ago, and for each person "climbed" (a tick) or "not there".
  */
 const gridOf = () =>
   page.evaluate(() => {
@@ -322,23 +322,24 @@ try {
   if ((await chipsOn()).join('|') !== 'Ana|Ben|Cho|Dev') throw new Error(`The People switched on are ${(await chipsOn()).join(', ')}`);
   if (await people.getByRole('button', { name: 'All', exact: true }).count()) throw new Error('"All" shows while everyone is on');
   // "Last climbed" is a grid: a row per gym and outlet (Boulder Hall at West
-  // and with no outlet given are separate), a column per person, and the
-  // number of days each climbed there. Ben was at Summit Yard on two days.
+  // and with no outlet given are separate), a column per person, and a tick
+  // for who climbed on the place's latest day. Ben and Cho were at Summit
+  // Yard before, but only Dev on its latest day.
   sameGrid(
     await gridOf(),
     [
       ['Place', 'Ana', 'Ben', 'Cho', 'Dev'],
-      ['Boulder Hall · West', 'today', 'never', '1', 'never', 'never'],
-      ['Boulder Hall', 'today', '1', 'never', 'never', 'never'],
-      ['Granite Co · Depot', 'today', '1', 'never', 'never', 'never'],
-      ['Chalk Room', 'today', '1', 'never', 'never', 'never'],
-      ['Summit Yard', '2 days ago', 'never', '2', '1', '1'],
+      ['Boulder Hall · West', 'today', 'not there', 'climbed', 'not there', 'not there'],
+      ['Boulder Hall', 'today', 'climbed', 'not there', 'not there', 'not there'],
+      ['Granite Co · Depot', 'today', 'climbed', 'not there', 'not there', 'not there'],
+      ['Chalk Room', 'today', 'climbed', 'not there', 'not there', 'not there'],
+      ['Summit Yard', '2 days ago', 'not there', 'not there', 'not there', 'climbed'],
     ],
     'With everyone on',
   );
   await page.getByRole('table', { name: 'Last climbed' }).waitFor();
-  await page.locator('.visits tbody tr', { hasText: 'Summit Yard' }).locator(`td[title^="Ben: 2 visits, last "]`).waitFor();
-  await page.getByText('Number of days each person climbed there.').waitFor();
+  await page.locator('.visits tbody tr', { hasText: 'Summit Yard' }).locator(`td[title^="Ben: not there "]`).waitFor();
+  await page.getByText('A tick marks who climbed on each place’s latest day.').waitFor();
   await noSidewaysScroll('Plan');
   // Scrolled under the bottom tab row, the grid's pinned Place column must
   // stay beneath it.
@@ -371,8 +372,8 @@ try {
     await gridOf(),
     [
       ['Place', 'Ben', 'Cho'],
-      ['Boulder Hall · West', 'today', '1', 'never'],
-      ['Summit Yard', '5 days ago', '2', '1'],
+      ['Boulder Hall · West', 'today', 'climbed', 'not there'],
+      ['Summit Yard', '5 days ago', 'climbed', 'not there'],
     ],
     'Comparing Ben and Cho',
   );
@@ -383,7 +384,7 @@ try {
   await chip('Ben').click();
   await both.getByText('Cho · 1 pass used').waitFor();
   if (await both.getByText('Ben · 1 pass used').count()) throw new Error('The People chips still show Ben');
-  sameGrid(await gridOf(), [['Place', 'Cho'], ['Summit Yard', '9 days ago', '1']], 'With only Cho on');
+  sameGrid(await gridOf(), [['Place', 'Cho'], ['Summit Yard', '9 days ago', 'climbed']], 'With only Cho on');
   if (await dayCell(daysAgo(5)).locator('.cal-dot').count()) throw new Error('Ben’s day still has a dot with only Cho on');
   // Nobody: a prompt, an empty calendar and no grid.
   await chip('Cho').click();

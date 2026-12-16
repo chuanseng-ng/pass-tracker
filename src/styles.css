@@ -1442,10 +1442,6 @@ button.row:focus-visible,
 .visits thead th:last-child {
   padding-right: 10px;
 }
-.visits td.visits-none {
-  font-weight: 400;
-  color: var(--muted);
-}
 .visits .visits-place {
   position: sticky;
   left: 0;
