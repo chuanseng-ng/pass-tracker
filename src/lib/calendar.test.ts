@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  EVERYONE,
+  OUTSIDE,
   agoLabel,
+  climberKey,
   climbsByDay,
+  columnName,
   dayLabel,
   defaultSelectedDay,
   dotsFor,
@@ -12,7 +14,10 @@ import {
   monthGrid,
   shiftMonth,
   usesClimbedBy,
+  visitGrid,
+  visitLabel,
   type CalendarUse,
+  type PlaceVisits,
 } from './calendar';
 import { WEEKDAYS, addMonths, daysInMonth, formatLongDate, monthStart, sameMonth, weekdayIndex } from './dates';
 
@@ -214,28 +219,198 @@ describe('climbsByDay', () => {
   });
 });
 
-describe('the member filter', () => {
+describe('the people filter', () => {
   const uses = [use('2026-11-17', 'bm', 'pw'), use('2026-11-17', 'climba', 'cs'), use('2026-11-15', 'bp', null), use('2026-11-13', 'bm', 'cs')];
+  const only = (...climbers: string[]) => new Set(climbers);
 
-  it('keeps every use, outside climbers included, for Everyone', () => {
-    expect(usesClimbedBy(uses, EVERYONE)).toEqual(uses);
+  it('keeps every use, outside climbers included, when there is no selection', () => {
+    expect(usesClimbedBy(uses)).toEqual(uses);
+    expect(usesClimbedBy(uses, undefined)).not.toBe(uses);
   });
 
-  it('keeps only the days and gyms that member climbed', () => {
-    const days = climbsByDay(usesClimbedBy(uses, 'cs'));
+  it('keeps only the days and gyms one selected member climbed', () => {
+    const days = climbsByDay(usesClimbedBy(uses, only('cs')));
     expect([...days.keys()].sort()).toEqual(['2026-11-13', '2026-11-17']);
     expect(gymsClimbed(days.get('2026-11-17'))).toEqual(['climba']);
-    expect(lastClimbed(usesClimbedBy(uses, 'cs'), '2026-12-03').map((l) => l.gymId)).toEqual(['climba', 'bm']);
+    expect(lastClimbed(usesClimbedBy(uses, only('cs')), '2026-12-03').map((l) => l.gymId)).toEqual(['climba', 'bm']);
+  });
+
+  it('keeps the uses of every selected member, in the order given', () => {
+    expect(usesClimbedBy(uses, only('cs', 'pw')).map((u) => u.id)).toEqual(['u1', 'u2', 'u4']);
+    expect(gymsClimbed(climbsByDay(usesClimbedBy(uses, only('cs', 'pw'))).get('2026-11-17'))).toEqual(['bm', 'climba']);
+  });
+
+  it('keeps uses by someone outside the group only when OUTSIDE is selected', () => {
+    expect(climberKey(null)).toBe(OUTSIDE);
+    expect(climberKey('pw')).toBe('pw');
+    expect(usesClimbedBy(uses, only(OUTSIDE)).map((u) => u.gym_id)).toEqual(['bp']);
+    expect(usesClimbedBy(uses, only('pw', OUTSIDE)).map((u) => u.gym_id)).toEqual(['bm', 'bp']);
+    expect(usesClimbedBy(uses, only('pw', 'cs')).some((u) => u.used_by_id === null)).toBe(false);
   });
 
   it('goes by who climbed, not whose pass it was', () => {
     const lent = { ...use('2026-11-17', 'bm', 'cs'), owner_id: 'pw' };
-    expect(usesClimbedBy([lent], 'pw')).toEqual([]);
-    expect(usesClimbedBy([lent], 'cs')).toEqual([lent]);
+    expect(usesClimbedBy([lent], only('pw'))).toEqual([]);
+    expect(usesClimbedBy([lent], only('cs'))).toEqual([lent]);
   });
 
-  it('leaves nothing for a member who never climbed', () => {
-    expect(usesClimbedBy(uses, 'nobody')).toEqual([]);
+  it('leaves nothing for a member who never climbed, or when nobody is selected', () => {
+    expect(usesClimbedBy(uses, only('nobody'))).toEqual([]);
+    expect(usesClimbedBy(uses, only())).toEqual([]);
+  });
+});
+
+describe('visitGrid: who has climbed where', () => {
+  const today = '2026-12-03';
+  const counts = (rows: PlaceVisits[]) => rows.map((r) => [r.gymId, r.outletId, ...r.cells.map((c) => c.visits)]);
+
+  it('counts the distinct days each selected person climbed at each place', () => {
+    const uses = [
+      use('2026-11-04', 'bm', 'pw'),
+      use('2026-11-13', 'bm', 'pw'),
+      use('2026-11-17', 'bm', 'pw'),
+      use('2026-11-13', 'bm', 'cs'),
+      use('2026-10-21', 'bp', 'cs'),
+    ];
+    expect(visitGrid(uses, ['pw', 'cs'], today)).toEqual([
+      {
+        gymId: 'bm',
+        outletId: null,
+        date: '2026-11-17',
+        daysAgo: 16,
+        cells: [
+          { climber: 'pw', visits: 3, last: '2026-11-17' },
+          { climber: 'cs', visits: 1, last: '2026-11-13' },
+        ],
+      },
+      {
+        gymId: 'bp',
+        outletId: null,
+        date: '2026-10-21',
+        daysAgo: 43,
+        cells: [
+          { climber: 'pw', visits: 0, last: null },
+          { climber: 'cs', visits: 1, last: '2026-10-21' },
+        ],
+      },
+    ]);
+  });
+
+  it('counts several uses by one person on one day as one visit', () => {
+    const uses = [use('2026-11-17', 'bm', 'pw'), use('2026-11-17', 'bm', 'pw'), use('2026-11-17', 'bm', 'cs'), use('2026-11-18', 'bm', 'pw')];
+    expect(counts(visitGrid(uses, ['pw', 'cs'], today))).toEqual([['bm', null, 2, 1]]);
+  });
+
+  it('ignores how many passes a use took', () => {
+    const uses = [use('2026-11-17', 'bm', 'pw', 3), use('2026-11-10', 'bm', 'cs', 1), use('2026-11-11', 'bm', 'cs', 5)];
+    expect(counts(visitGrid(uses, ['pw', 'cs'], today))).toEqual([['bm', null, 1, 2]]);
+  });
+
+  it('ignores uses dated after today, for the count, the date and the row itself', () => {
+    const uses = [use('2026-12-01', 'bm', 'pw'), use('2026-12-04', 'bm', 'pw'), use('2026-12-10', 'bp', 'pw'), use(today, 'bm', 'cs')];
+    expect(visitGrid(uses, ['pw', 'cs'], today)).toEqual([
+      {
+        gymId: 'bm',
+        outletId: null,
+        date: today,
+        daysAgo: 0,
+        cells: [
+          { climber: 'pw', visits: 1, last: '2026-12-01' },
+          { climber: 'cs', visits: 1, last: today },
+        ],
+      },
+    ]);
+  });
+
+  it('gives each outlet its own row, and uses with no outlet a row of their own', () => {
+    const uses = [
+      use('2026-11-04', 'bm', 'pw', 1, 'rochor'),
+      use('2026-11-13', 'bm', 'pw', 1, 'bugis'),
+      use('2026-11-17', 'bm', 'cs', 1, 'bugis'),
+      use('2026-11-10', 'bm', 'pw'),
+      use('2026-11-10', 'bm', 'pw', 1, 'bugis'),
+    ];
+    expect(counts(visitGrid(uses, ['pw', 'cs'], today))).toEqual([
+      ['bm', 'bugis', 2, 1],
+      ['bm', null, 1, 0],
+      ['bm', 'rochor', 1, 0],
+    ]);
+  });
+
+  it('does not confuse the same outlet id under two gyms', () => {
+    const uses = [use('2026-11-17', 'bm', 'pw', 1, 'ts'), use('2026-11-10', 'bp', 'cs', 1, 'ts'), use('2026-11-09', 'bp', 'cs', 1, 'ts')];
+    expect(counts(visitGrid(uses, ['pw', 'cs'], today))).toEqual([
+      ['bm', 'ts', 1, 0],
+      ['bp', 'ts', 0, 2],
+    ]);
+  });
+
+  it('counts someone outside the group in a column of their own when selected', () => {
+    const uses = [use('2026-11-17', 'bm', null, 2), use('2026-11-17', 'bm', null), use('2026-11-16', 'bm', null), use('2026-11-10', 'bm', 'pw'), use('2026-11-01', 'bp', null)];
+    expect(visitGrid(uses, ['pw', OUTSIDE], today).map((r) => [r.gymId, r.date, ...r.cells.map((c) => `${c.climber || 'outside'}=${c.visits}`)])).toEqual([
+      ['bm', '2026-11-17', 'pw=1', 'outside=2'],
+      ['bp', '2026-11-01', 'pw=0', 'outside=1'],
+    ]);
+    // Without that column, their climbing is not counted and their place is not listed.
+    expect(visitGrid(uses, ['pw'], today)).toEqual([
+      { gymId: 'bm', outletId: null, date: '2026-11-10', daysAgo: 23, cells: [{ climber: 'pw', visits: 1, last: '2026-11-10' }] },
+    ]);
+  });
+
+  it('orders rows by the selected climbers’ latest day, most recent first, then as logged', () => {
+    const uses = [use('2026-10-01', 'bp', 'pw'), use('2026-11-17', 'climba', 'cs'), use('2026-11-10', 'bm', 'pw'), use('2026-11-10', 'bplus', 'pw'), use('2026-11-20', 'bp', 'cs')];
+    expect(visitGrid(uses, ['pw', 'cs'], today).map((r) => r.gymId)).toEqual(['bp', 'climba', 'bm', 'bplus']);
+    // On their own, pw last climbed bp in October, so it drops to the bottom.
+    expect(visitGrid(uses, ['pw'], today).map((r) => [r.gymId, r.date])).toEqual([
+      ['bm', '2026-11-10'],
+      ['bplus', '2026-11-10'],
+      ['bp', '2026-10-01'],
+    ]);
+  });
+
+  it('follows the selection: columns in the order given, rows only for places a selected climber has been', () => {
+    const uses = [use('2026-11-17', 'bm', 'pw'), use('2026-11-13', 'bp', 'cs'), use('2026-11-10', 'climba', 'ky')];
+    expect(counts(visitGrid(uses, ['cs', 'pw'], today))).toEqual([
+      ['bm', null, 0, 1],
+      ['bp', null, 1, 0],
+    ]);
+    expect(counts(visitGrid(uses, ['ky'], today))).toEqual([['climba', null, 1]]);
+    expect(counts(visitGrid(uses, ['pw', 'cs', 'ky', 'new'], today))).toEqual([
+      ['bm', null, 1, 0, 0, 0],
+      ['bp', null, 0, 1, 0, 0],
+      ['climba', null, 0, 0, 1, 0],
+    ]);
+  });
+
+  it('has no rows for no uses, nobody selected, or people who never climbed', () => {
+    expect(visitGrid([], ['pw'], today)).toEqual([]);
+    expect(visitGrid([], [], today)).toEqual([]);
+    expect(visitGrid([use('2026-11-17', 'bm', 'pw')], [], today)).toEqual([]);
+    expect(visitGrid([use('2026-11-17', 'bm', 'pw')], ['cs'], today)).toEqual([]);
+  });
+
+  it('does not depend on the order the rows arrive in', () => {
+    const a = use('2026-11-17', 'bm', 'pw');
+    const b = use('2026-11-17', 'climba', 'pw');
+    const c = use('2026-11-10', 'bm', 'pw');
+    expect(visitGrid([c, b, a], ['pw'], today)).toEqual(visitGrid([a, b, c], ['pw'], today));
+  });
+
+  it('words a cell in full', () => {
+    expect(visitLabel('PW', { visits: 3, last: '2026-11-17' }, today)).toBe('PW: 3 visits, last 17 Nov');
+    expect(visitLabel('PW', { visits: 1, last: today }, today)).toBe('PW: 1 visit, last 3 Dec');
+    expect(visitLabel('PW', { visits: 2, last: '2025-12-03' }, today)).toBe('PW: 2 visits, last 3 Dec 2025');
+    expect(visitLabel('Outside the group', { visits: 0, last: null }, today)).toBe('Outside the group: never');
+  });
+
+  it('shortens a long name to head a column', () => {
+    expect(columnName('Ana')).toBe('Ana');
+    expect(columnName('Benedict')).toBe('Benedict');
+    expect(columnName('Mei Ling Tan')).toBe('Mei');
+    expect(columnName('Outside the group')).toBe('Outside');
+    expect(columnName('Alexandria')).toBe('Alexand…');
+    expect(columnName('Bartholomew Jones')).toBe('Barthol…');
+    expect(columnName('  Cho  ')).toBe('Cho');
   });
 });
 

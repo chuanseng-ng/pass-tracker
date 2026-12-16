@@ -324,8 +324,16 @@ describe('Plan: next up', () => {
   });
 });
 
-describe('Plan: the member filter and sessions', () => {
-  it('keeps the sessions that member is going to or interested in', async () => {
+describe('Plan: the People chips and sessions', () => {
+  const chip = (name: string) => within(screen.getByRole('group', { name: 'People' })).getByRole('button', { name });
+  /** Leaves just these people switched on. */
+  const showOnly = async (user: ReturnType<typeof userEvent.setup>, ...names: string[]) => {
+    for (const name of ['Ana', 'Ben', 'Cho']) {
+      if ((chip(name).getAttribute('aria-pressed') === 'true') !== names.includes(name)) await user.click(chip(name));
+    }
+  };
+
+  it('keeps the sessions the selected people are going to or interested in', async () => {
     const user = userEvent.setup();
     const first = await plan({ by: 'Ana' });
     await answer(first, 'Ben', 'interested');
@@ -334,20 +342,61 @@ describe('Plan: the member filter and sessions', () => {
     await openPlan();
     expect(within(screen.getByRole('region', { name: 'Next up' })).getAllByRole('link')).toHaveLength(2);
 
-    await user.selectOptions(screen.getByLabelText('Person'), 'Ana');
+    await showOnly(user, 'Ana');
     expect(day('Saturday 5 December, planned at Boulder Hall')).toBeInTheDocument();
     expect(day('Saturday 12 December, no climbing logged')).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Next up' })).getAllByRole('link')).toHaveLength(1);
 
-    await user.selectOptions(screen.getByLabelText('Person'), 'Ben');
+    await showOnly(user, 'Ben');
     expect(day('Saturday 5 December, planned at Boulder Hall')).toBeInTheDocument();
     expect(day('Saturday 12 December, planned at Cliff Lab')).toBeInTheDocument();
 
     // Cho said they can't go to the first and has not answered the second.
-    await user.selectOptions(screen.getByLabelText('Person'), 'Cho');
+    await showOnly(user, 'Cho');
     expect(day('Saturday 5 December, no climbing logged')).toBeInTheDocument();
     expect(day('Saturday 12 December, no climbing logged')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Next up' })).not.toBeInTheDocument();
+
+    // Two people: a session either of them is going to or interested in.
+    await showOnly(user, 'Ana', 'Cho');
+    expect(day('Saturday 5 December, planned at Boulder Hall')).toBeInTheDocument();
+    expect(day('Saturday 12 December, no climbing logged')).toBeInTheDocument();
+    await showOnly(user, 'Ben', 'Cho');
+    expect(within(screen.getByRole('region', { name: 'Next up' })).getAllByRole('link')).toHaveLength(2);
+  });
+
+  it('shows a session nobody has answered while everyone is on, and only then', async () => {
+    const user = userEvent.setup();
+    await plan({ session_date: '2026-12-08' });
+    await openPlan();
+    expect(day('Tuesday 8 December, planned at Boulder Hall')).toBeInTheDocument();
+
+    await user.click(chip('Cho'));
+    expect(day('Tuesday 8 December, no climbing logged')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'All' }));
+    expect(day('Tuesday 8 December, planned at Boulder Hall')).toBeInTheDocument();
+  });
+
+  it('lists only the selected people’s climbing on a session card, and keeps its status', async () => {
+    const user = userEvent.setup();
+    const past = await plan({ session_date: '2026-12-01', by: 'Ana', going: ['Ana', 'Ben'] });
+    await climb('2026-12-01', 'Boulder Hall', 'Ana', past);
+    await climb('2026-12-01', 'Boulder Hall', 'Cho', past);
+    await openPlan();
+    await user.click(day('Tuesday 1 December, climbed at Boulder Hall'));
+    const card = () => screen.getByRole('link', { name: /Boulder Hall/ });
+    expect(card()).toHaveTextContent('Ana · 1 pass used');
+    expect(card()).toHaveTextContent('Cho · 1 pass used');
+
+    await showOnly(user, 'Ana', 'Ben');
+    expect(card()).toHaveTextContent('Ana · 1 pass used');
+    expect(card()).not.toHaveTextContent('Cho · 1 pass used');
+
+    // Ben was going but did not climb: the session is still Climbed, not "not logged".
+    await showOnly(user, 'Ben');
+    expect(card().querySelector('.stamp')).toHaveTextContent('Climbed');
+    expect(card()).not.toHaveTextContent('pass used');
+    expect(card()).not.toHaveTextContent('Nothing logged yet');
   });
 });
 

@@ -91,6 +91,27 @@ const longDate = (date) => {
   return `${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${d} ${MONTHS[m - 1]}`;
 };
 const dayCell = (date) => page.locator(`.cal-day[data-date="${date}"]`);
+/** The People chips at the top of Plan. */
+const people = page.getByRole('group', { name: 'People' });
+const chip = (name) => people.getByRole('button', { name, exact: true });
+/**
+ * The "Last climbed" grid as text: the column headings, then per row the
+ * place, how long ago, and each person's visits ("never" for none).
+ */
+const gridOf = () =>
+  page.evaluate(() => {
+    const table = document.querySelector('table.visits');
+    if (!table) return [];
+    const spoken = (cell) => (cell.querySelector('.visually-hidden') ?? cell).textContent.trim();
+    return [
+      [...table.querySelectorAll('thead th')].map(spoken),
+      ...[...table.querySelectorAll('tbody tr')].map((tr) => [
+        tr.querySelector('.visits-name').textContent,
+        tr.querySelector('th .sub').textContent.split(' · ')[1],
+        ...[...tr.querySelectorAll('td')].map(spoken),
+      ]),
+    ];
+  });
 /** Shows the month containing `date` on Plan and selects that day. */
 async function showDay(date) {
   for (let i = 0; i < 3 && !(await dayCell(date).count()); i++) await page.getByRole('button', { name: 'Next month' }).click();
@@ -296,6 +317,16 @@ try {
   if (!next[0].startsWith('Boulder Hall · East') || !next[0].endsWith('2:00 pm to 4:30 pm · 2 going')) throw new Error(`Next up starts with "${next[0]}"`);
   if (!next[2].startsWith('Cliff Lab') || !next[2].includes('time to be decided')) throw new Error(`The day-only session reads "${next[2]}"`);
   if (!next[3].includes('7:00 pm to 9:30 pm Tokyo time')) throw new Error(`The Tokyo session reads "${next[3]}"`);
+  // Everyone is on: "Last climbed" counts the days each person climbed at each place.
+  same(await people.locator('button[aria-pressed="true"]').allTextContents(), ['Ana', 'Ben', 'Cho'], 'The People switched on');
+  same(
+    await gridOf(),
+    [
+      ['Place', 'Ana', 'Ben', 'Cho'],
+      ['Boulder Hall', '3 days ago', '2', 'never', '1'],
+    ],
+    '"Last climbed" before the sessions',
+  );
   await noOverflow('Plan');
   await shot('plan-month');
   done('Plan rings today twice (two sessions), lists both cards in time order, and "Next up" has all five sessions');
@@ -373,8 +404,50 @@ try {
   same(await cards.locator('.stamp').allTextContents(), ['Climbed', 'Planned'], 'The two sessions’ stamps');
   await cards.nth(0).getByText('Ben · 1 pass used').waitFor();
   if ((await cards.nth(1).textContent()).includes('pass used')) throw new Error('The use also shows under the evening session');
+  // The use adds a row for the outlet, with a visit for Ben alone.
+  same(
+    await gridOf(),
+    [
+      ['Place', 'Ana', 'Ben', 'Cho'],
+      ['Boulder Hall · East', 'today', 'never', '1', 'never'],
+      ['Boulder Hall', '3 days ago', '2', 'never', '1'],
+    ],
+    '"Last climbed" after logging',
+  );
+  await noOverflow('Plan after logging');
   await shot('plan-after-log');
   done('On Plan the use shows under the afternoon session only; the evening session at the same gym is still planned');
+
+  // --- the People chips and sessions -------------------------------------------------
+  // With only Cho on: the afternoon session Cho is going to stays, still
+  // Climbed but without Ben's use; the evening one, which Cho has not
+  // answered, does not.
+  await chip('Ana').click();
+  await chip('Ben').click();
+  same(await people.locator('button[aria-pressed="true"]').allTextContents(), ['Cho'], 'The People switched on');
+  same([await dayCell(today).locator('.cal-dot').count(), await dayCell(today).locator('.cal-ring').count()], [1, 0], 'Today’s dot and ring with only Cho on');
+  same(await page.locator('.session-card .row-title').allTextContents(), ['Boulder Hall · East Climbed'], 'Today’s cards with only Cho on');
+  if ((await page.locator('.session-card').first().textContent()).includes('pass used')) throw new Error('Ben’s use shows with only Cho on');
+  same(await gridOf(), [['Place', 'Cho'], ['Boulder Hall', '6 days ago', '1']], '"Last climbed" with only Cho on');
+  // Ana and Ben together: both sessions (Ana is going to the evening one), and their own climbing.
+  await chip('Cho').click();
+  await chip('Ana').click();
+  await chip('Ben').click();
+  same(await page.locator('.session-card .row-title').allTextContents(), ['Boulder Hall · East Climbed', 'Boulder Hall · West Planned'], 'Today’s cards with Ana and Ben on');
+  await page.locator('.session-card').first().getByText('Ben · 1 pass used').waitFor();
+  same(
+    await gridOf(),
+    [
+      ['Place', 'Ana', 'Ben'],
+      ['Boulder Hall · East', 'today', 'never', '1'],
+      ['Boulder Hall', '3 days ago', '2', 'never'],
+    ],
+    '"Last climbed" with Ana and Ben on',
+  );
+  await people.getByRole('button', { name: 'All', exact: true }).click();
+  same((await gridOf()).length, 3, 'Rows of "Last climbed" after "All"');
+  same(await page.locator('.session-card .stamp').allTextContents(), ['Climbed', 'Planned'], 'The two sessions’ stamps after "All"');
+  done('The People chips narrow sessions, cards and the "Last climbed" grid to the people switched on, and "All" brings everyone back');
 
   // --- cancelling a session ---------------------------------------------------------
   await page.goto(dayOnlyUrl);

@@ -45,8 +45,12 @@ This README is for developers. **People using the app should read the
   ("Ben owes Ana S$34.90 and RM 45.00"); nothing is ever converted.
 - **Plan: sessions and climbing history.** A month calendar with a ring for
   every planned session and a dot per gym on every day someone climbed, the
-  chosen day's sessions and entries, what is coming up, and when each gym and
-  outlet was last climbed ("BM · Bugis · 17 Nov · 16 days ago").
+  chosen day's sessions and entries, what is coming up, and a "Last climbed"
+  grid of who has climbed where: a row per gym and outlet with its latest
+  date ("BM · Bugis", "17 Nov · 16 days ago"), a column per person, and the
+  number of days each has climbed there over everything logged, with a dash
+  for never. The People chips at the top switch each member on or off (all on
+  to begin with) and narrow the whole tab to the people left on.
 - **Planned sessions.** Anyone can plan a session: a day, a start time, an
   optional end time (or just the day), a gym and outlet, and a note. Others
   answer Going, Interested or Can't go. Several sessions a day are allowed,
@@ -88,7 +92,7 @@ anyone who has it can read and change that group's data.
   <img src="docs/images/10-plan-sessions.png" alt="Plan: a month with rings for planned sessions and a dot for climbing, the chosen day's sessions, and what is next" width="195">
   <img src="docs/images/11-session.png" alt="A session: where and when, who is coming, your answer, logging uses, and the calendar and chat buttons" width="195">
   <img src="docs/images/12-new-session.png" alt="New session at a one-time place in another time zone, with the time for the viewer" width="195">
-  <img src="docs/images/9-plan.png" alt="Plan with nothing planned: a dot per gym climbed, the chosen day's entries, and when each gym and outlet was last climbed" width="195">
+  <img src="docs/images/9-plan.png" alt="Plan with nothing planned: the People chips, a dot per gym climbed, the chosen day's entries, and the Last climbed grid of places by people" width="195">
 </p>
 <p>
   <img src="docs/images/13-session-calendar.png" alt="A session with Add to my calendar open: an .ics file or Google Calendar, and Share to chat" width="195">
@@ -531,12 +535,16 @@ VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=local-dev npm ru
 - the screens with more than one currency, and the currency guards in the
   local adapter (`src/screens/Currencies.test.tsx`);
 - the Plan calendar logic: the Monday-first month grid (28 to 31 days, year
-  boundaries), uses grouped by day and gym, the member filter, "last climbed"
-  per gym and outlet with day differences, and that no time zone shifts a day
-  (`src/lib/calendar.test.ts`);
+  boundaries), uses grouped by day and gym, the people filter (several
+  members, and someone outside the group), "last climbed" per gym and outlet
+  with day differences, the grid of visits per place and person (distinct
+  days, pass counts and future uses ignored, row order, selection changes),
+  and that no time zone shifts a day (`src/lib/calendar.test.ts`);
 - the Plan screen: dots and day names, month navigation, keyboard use,
-  selecting a day, the member filter, the empty state and the fifth tab
-  (`src/screens/Plan.test.tsx`);
+  selecting a day, the People chips (all on by default, switching people
+  off, "All", nobody selected, the outside-the-group chip, former members),
+  the "Last climbed" grid and its table structure, the empty state and the
+  fifth tab (`src/screens/Plan.test.tsx`);
 - time zones: a date and wall-clock time in a zone as a moment and back,
   daylight-saving changes in Europe/London and America/New_York (skipped and
   repeated times), half-hour and quarter-hour zones, date rollover in both
@@ -544,7 +552,7 @@ VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=local-dev npm ru
   picker list (`src/lib/timezones.test.ts`);
 - sessions on the calendar: which session a use is shown under, planned,
   climbed and not logged, several sessions a day, rings and dots, day names,
-  "Next up" and the member filter (`src/lib/planSessions.test.ts`);
+  "Next up" and the people filter (`src/lib/planSessions.test.ts`);
 - the session rules through the `DataApi`, against the in-memory adapter:
   saving, editing and cancelling sessions, answers, time zones, uses linked
   to a session, nothing crossing groups, and what the Postgres-function

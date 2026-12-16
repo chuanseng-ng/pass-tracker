@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AttendanceStatus, Session, SessionAttendee } from '../core/ledger';
 import {
-  EVERYONE,
+  OUTSIDE,
   attendanceCount,
   attendanceSummary,
   buildPlan,
@@ -48,8 +48,9 @@ const answer = (sessionId: string, memberId: string, status: AttendanceStatus = 
   member_id: memberId,
   status,
 });
-const plan = (sessions: Session[], uses: CalendarUse[] = [], attendees: SessionAttendee[] = [], memberId = EVERYONE, today = TODAY) =>
-  buildPlan({ sessions, uses, attendees, today, memberId });
+/** `who` is the people filter: one climber, several, or left out for everyone. */
+const plan = (sessions: Session[], uses: CalendarUse[] = [], attendees: SessionAttendee[] = [], who?: string | string[], today = TODAY) =>
+  buildPlan({ sessions, uses, attendees, today, selected: who === undefined ? undefined : new Set([who].flat()) });
 const names = (id: string) => ({ [ANA]: 'Ana', [BEN]: 'Ben', [CHO]: 'Cho' })[id] ?? id;
 const gymNames = (id: string) => ({ [HALL]: 'Boulder Hall', [LAB]: 'Cliff Lab' })[id] ?? id;
 
@@ -208,7 +209,7 @@ describe('buildPlan: several sessions on one day', () => {
   });
 });
 
-describe('buildPlan: the member filter', () => {
+describe('buildPlan: the people filter', () => {
   const sessions = [session('s1', '2026-12-05'), session('s2', '2026-12-06', { gym_id: LAB }), session('s3', '2026-12-07')];
   const attendees = [answer('s1', ANA), answer('s1', BEN, 'interested'), answer('s2', BEN), answer('s2', ANA, 'declined'), answer('s3', CHO)];
 
@@ -216,7 +217,7 @@ describe('buildPlan: the member filter', () => {
     expect([...plan(sessions, [], attendees, ANA).keys()]).toEqual(['2026-12-05']);
     expect([...plan(sessions, [], attendees, BEN).keys()].sort()).toEqual(['2026-12-05', '2026-12-06']);
     expect([...plan(sessions, [], attendees, CHO).keys()]).toEqual(['2026-12-07']);
-    expect(plan(sessions, [], attendees, EVERYONE).size).toBe(3);
+    expect(plan(sessions, [], attendees).size).toBe(3);
   });
 
   it('a member who said they can’t go, or has not answered, does not see the session', () => {
@@ -249,6 +250,53 @@ describe('buildPlan: the member filter', () => {
     const who = [answer('p1', ANA), answer('p1', BEN, 'declined')];
     expect(plan(sessionsPast, [], who, ANA).get('2026-12-01')!.sessions[0].status).toBe('climbed');
     expect(plan(sessionsPast, [], who, BEN).size).toBe(0);
+  });
+
+  it('with several people selected, keeps a session any of them is going to or interested in', () => {
+    expect([...plan(sessions, [], attendees, [ANA, CHO]).keys()].sort()).toEqual(['2026-12-05', '2026-12-07']);
+    expect([...plan(sessions, [], attendees, [BEN, CHO]).keys()].sort()).toEqual(['2026-12-05', '2026-12-06', '2026-12-07']);
+    // Everyone's answers stay on the card whoever is selected.
+    expect(plan(sessions, [], attendees, [ANA, CHO]).get('2026-12-05')!.sessions[0]).toMatchObject({ going: [ANA], interested: [BEN] });
+  });
+
+  it('with several people selected, lists only their climbing, on sessions and on separate climbs', () => {
+    const past = [session('s1', '2026-12-01')];
+    const uses = [
+      use('u1', '2026-12-01', HALL, ANA, { session_id: 's1' }),
+      use('u2', '2026-12-01', HALL, BEN, { session_id: 's1', pass_count: 2 }),
+      use('u3', '2026-12-01', HALL, CHO, { session_id: 's1' }),
+      use('u4', '2026-12-01', LAB, BEN),
+      use('u5', '2026-12-01', LAB, CHO),
+    ];
+    const day = plan(past, uses, [], [ANA, BEN]).get('2026-12-01')!;
+    expect(day.sessions[0]).toMatchObject({
+      status: 'climbed',
+      useIds: ['u1', 'u2'],
+      climbers: [
+        { memberId: ANA, passes: 1 },
+        { memberId: BEN, passes: 2 },
+      ],
+    });
+    expect(day.climbs).toMatchObject([{ gymId: LAB, useIds: ['u4'], climbers: [{ memberId: BEN, passes: 1 }] }]);
+  });
+
+  it('keeps a session someone outside the group climbed at only when they are selected', () => {
+    const past = [session('s1', '2026-12-01')];
+    const uses = [use('u1', '2026-12-01', HALL, null, { session_id: 's1' }), use('u2', '2026-12-02', LAB, null)];
+    expect(plan(past, uses, [], [ANA, BEN]).size).toBe(0);
+    const days = plan(past, uses, [], [ANA, OUTSIDE]);
+    expect(days.get('2026-12-01')!.sessions[0]).toMatchObject({ status: 'climbed', climbers: [{ memberId: null, passes: 1 }] });
+    expect(days.get('2026-12-02')!.climbs[0].climbers).toEqual([{ memberId: null, passes: 1 }]);
+  });
+
+  it('selecting nobody leaves nothing, and no selection at all leaves everything', () => {
+    const uses = [use('u1', '2026-12-01', HALL, ANA), use('u2', '2026-12-02', LAB, null)];
+    expect(plan(sessions, uses, attendees, []).size).toBe(0);
+    expect(plan(sessions, uses, attendees).size).toBe(5);
+    // A session nobody has answered shows for everyone, but for no selection of people.
+    const unanswered = [session('quiet', '2026-12-09')];
+    expect(plan(unanswered).size).toBe(1);
+    expect(plan(unanswered, [], [], [ANA, BEN, CHO, OUTSIDE]).size).toBe(0);
   });
 });
 

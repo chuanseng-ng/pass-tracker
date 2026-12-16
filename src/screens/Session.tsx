@@ -4,7 +4,7 @@ import { SessionTime, StatusStamp, sessionColor } from '../components/SessionPar
 import { HeaderLink, Note, Screen, Stamp, friendlyError } from '../components/ui';
 import { balanceFor, type AttendanceStatus } from '../core/ledger';
 import { CALENDAR_FEED_ID } from '../components/CalendarFeed';
-import { EVERYONE, buildPlan } from '../lib/calendar';
+import { buildPlan } from '../lib/calendar';
 import { eventFileName, googleEventLink, shareAsText, shareMessage } from '../lib/calendarLinks';
 import { buildCalendar, placeNames, type CalendarEvent } from '../lib/ical';
 import { formatLongDateYear, plural } from '../lib/dates';
@@ -30,7 +30,7 @@ export function SessionScreen() {
   const [shared, setShared] = useState<'copied' | 'failed' | null>(null);
 
   const plan = useMemo(
-    () => buildPlan({ uses: data.uses, sessions: data.sessions, attendees: data.session_attendees, today, memberId: EVERYONE }),
+    () => buildPlan({ uses: data.uses, sessions: data.sessions, attendees: data.session_attendees, today }),
     [data.uses, data.sessions, data.session_attendees, today],
   );
   const session = data.sessions.find((s) => s.id === id);

@@ -21,8 +21,16 @@ import { addMonths, daysInMonth, formatDate, formatDayMonth, formatLongDate, mon
 export type CalendarUse = Pick<Use, 'id' | 'gym_id' | 'outlet_id' | 'used_by_id' | 'used_on' | 'pass_count' | 'created_at'> &
   Pick<Use, 'session_id'>;
 
-/** "Everyone" in the member filter. */
-export const EVERYONE = '';
+/**
+ * "Someone outside the group" in a selection of climbers, next to the member
+ * ids. Never a member id: those are never empty.
+ */
+export const OUTSIDE = '';
+
+/** A use's climber as it appears in a selection: the member id, or OUTSIDE. */
+export function climberKey(memberId: string | null): string {
+  return memberId ?? OUTSIDE;
+}
 
 export interface CalendarDay {
   date: ISODate;
@@ -74,12 +82,12 @@ function inLoggedOrder<T extends Pick<CalendarUse, 'created_at'>>(uses: readonly
 }
 
 /**
- * The uses the member filter leaves: those where that member is the one who
- * climbed. Whose pass it was does not matter. EVERYONE keeps them all,
- * including uses by someone outside the group.
+ * The uses the people filter leaves: those whose climber is selected (member
+ * ids, and OUTSIDE for someone outside the group). Whose pass it was does not
+ * matter. No selection at all means everyone, and keeps every use.
  */
-export function usesClimbedBy<T extends Pick<CalendarUse, 'used_by_id'>>(uses: readonly T[], memberId: string): T[] {
-  return memberId === EVERYONE ? [...uses] : uses.filter((u) => u.used_by_id === memberId);
+export function usesClimbedBy<T extends Pick<CalendarUse, 'used_by_id'>>(uses: readonly T[], selected?: ReadonlySet<string>): T[] {
+  return selected === undefined ? [...uses] : uses.filter((u) => selected.has(climberKey(u.used_by_id)));
 }
 
 /** Uses grouped by day, then by gym and outlet. Days with no use are absent. */
@@ -188,10 +196,85 @@ export function agoLabel(daysAgo: number): string {
   return `${plural(daysAgo, 'day')} ago`;
 }
 
+/** "17 Nov"; the year is added when it is not this year. */
+function shortDate(date: ISODate, today: ISODate): string {
+  return date.slice(0, 4) === today.slice(0, 4) ? formatDayMonth(date) : formatDate(date);
+}
+
 /** "17 Nov · 16 days ago"; the year is added when it is not this year. */
 export function lastClimbedLabel(last: LastClimb, today: ISODate): string {
-  const date = last.date.slice(0, 4) === today.slice(0, 4) ? formatDayMonth(last.date) : formatDate(last.date);
-  return `${date} · ${agoLabel(last.daysAgo)}`;
+  return `${shortDate(last.date, today)} · ${agoLabel(last.daysAgo)}`;
+}
+
+/** One person's visits to one place. */
+export interface VisitCell {
+  /** A member id, or OUTSIDE. */
+  climber: string;
+  /** Distinct days this person climbed there; 0 = never. */
+  visits: number;
+  /** The latest of those days, or null for never. */
+  last: ISODate | null;
+}
+
+/** A row of the "Last climbed" grid: a place, and each selected climber's visits to it. */
+export interface PlaceVisits extends LastClimb {
+  /** One per selected climber, in the order they were given. */
+  cells: VisitCell[];
+}
+
+/**
+ * Who has climbed where, over everything logged: a row per gym and outlet
+ * that any of `climbers` (member ids, and OUTSIDE) has climbed at, with each
+ * climber's number of visits there.
+ *
+ * A visit is a distinct day that person climbed at that place: two uses on
+ * one day, or one use of several passes, is still one visit. Rows, their date
+ * and their order are `lastClimbed` of the selected climbers' uses: latest
+ * day first, uses with no outlet as a row of their own, and uses dated after
+ * today left out. Climbers who are not selected count for nothing.
+ */
+export function visitGrid(uses: readonly CalendarUse[], climbers: readonly string[], today: ISODate): PlaceVisits[] {
+  const kept = usesClimbedBy(uses, new Set(climbers)).filter((u) => u.used_on <= today);
+  const placeKey = (gymId: string, outletId: string | null) => `${gymId}\u0000${outletId ?? ''}`;
+  /** place, then climber, then the days that climber was there. */
+  const days = new Map<string, Map<string, Set<ISODate>>>();
+  for (const use of kept) {
+    const key = placeKey(use.gym_id, use.outlet_id);
+    let place = days.get(key);
+    if (!place) days.set(key, (place = new Map()));
+    const climber = climberKey(use.used_by_id);
+    let seen = place.get(climber);
+    if (!seen) place.set(climber, (seen = new Set()));
+    seen.add(use.used_on);
+  }
+  return lastClimbed(kept, today).map((row) => {
+    const place = days.get(placeKey(row.gymId, row.outletId));
+    const cells = climbers.map((climber): VisitCell => {
+      const seen = [...(place?.get(climber) ?? [])];
+      return { climber, visits: seen.length, last: seen.reduce<ISODate | null>((a, b) => (a === null || b > a ? b : a), null) };
+    });
+    return { ...row, cells };
+  });
+}
+
+/** What a cell of the grid says in full: "PW: 3 visits, last 17 Nov", "PW: never". */
+export function visitLabel(name: string, cell: Pick<VisitCell, 'visits' | 'last'>, today: ISODate): string {
+  if (cell.last === null) return `${name}: never`;
+  return `${name}: ${plural(cell.visits, 'visit')}, last ${shortDate(cell.last, today)}`;
+}
+
+/** Longest name a column of the grid is headed with before it is shortened. */
+export const MAX_COLUMN_NAME = 8;
+
+/**
+ * A name short enough to head a narrow column: the name itself when it fits,
+ * otherwise its first word, cut with "…" when that is still too long.
+ */
+export function columnName(name: string, max: number = MAX_COLUMN_NAME): string {
+  const full = name.trim();
+  if (full.length <= max) return full;
+  const first = full.split(/\s+/)[0];
+  return first.length <= max ? first : `${first.slice(0, max - 1)}…`;
 }
 
 /** The month before or after, as its first day. */
@@ -220,7 +303,7 @@ export interface PlanSession {
   interested: string[];
   declined: string[];
   /**
-   * Who climbed, from the uses shown under the session (after the member
+   * Who climbed, from the uses shown under the session (after the people
    * filter), one entry per person in the order first logged. Empty for a
    * one-time place.
    */
@@ -281,20 +364,22 @@ function bySessionTime(a: PlanSession, b: PlanSession): number {
  * Every day that has a session or a climb, with uses folded into the session
  * they belong to (see `sessionOfUses`).
  *
- * The member filter keeps the sessions that member is Going or Interested
- * for, or climbed at, and the climbs where that member was the one climbing.
- * A session's status always comes from everyone's uses, so filtering never
- * turns a climbed session into "not logged".
+ * The people filter (`selected`: member ids, and OUTSIDE) keeps the sessions
+ * any selected member is Going or Interested for, or a selected climber
+ * climbed at, and the climbs where a selected climber was the one climbing;
+ * cards list only the selected climbers. A session's status always comes from
+ * everyone's uses, so filtering never turns a climbed session into "not
+ * logged".
  */
 export function buildPlan(input: {
   uses: readonly CalendarUse[];
   sessions: readonly Session[];
   attendees: readonly SessionAttendee[];
   today: ISODate;
-  /** A member id, or EVERYONE. */
-  memberId?: string;
+  /** The climbers to keep; leave out for everyone. */
+  selected?: ReadonlySet<string>;
 }): Map<ISODate, PlanDay> {
-  const { uses, sessions, attendees, today, memberId = EVERYONE } = input;
+  const { uses, sessions, attendees, today, selected } = input;
   const assigned = sessionOfUses(uses, sessions);
   const ordered = inLoggedOrder(uses);
   const days = new Map<ISODate, PlanDay>();
@@ -319,8 +404,8 @@ export function buildPlan(input: {
           : past
             ? 'not-logged'
             : 'planned';
-    const shown = usesClimbedBy(own, memberId);
-    if (memberId !== EVERYONE && !going.includes(memberId) && !interested.includes(memberId) && shown.length === 0) continue;
+    const shown = usesClimbedBy(own, selected);
+    if (selected && shown.length === 0 && ![...going, ...interested].some((id) => selected.has(id))) continue;
     const climbers: Climber[] = [];
     for (const use of shown) {
       const climber = climbers.find((c) => c.memberId === use.used_by_id);
@@ -338,7 +423,7 @@ export function buildPlan(input: {
     });
   }
 
-  const loose = usesClimbedBy(uses.filter((u) => !assigned.has(u.id)), memberId);
+  const loose = usesClimbedBy(uses.filter((u) => !assigned.has(u.id)), selected);
   for (const [date, climbs] of climbsByDay(loose)) dayOf(date).climbs = climbs;
   for (const day of days.values()) day.sessions.sort(bySessionTime);
   return days;

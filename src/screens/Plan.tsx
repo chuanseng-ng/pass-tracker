@@ -6,21 +6,22 @@ import { gymStyle } from '../components/PunchCard';
 import { SessionTime, StatusStamp, sessionColor } from '../components/SessionParts';
 import { Screen, Stamp } from '../components/ui';
 import {
-  EVERYONE,
+  OUTSIDE,
   attendanceCount,
   attendanceSummary,
   buildPlan,
+  columnName,
   dayLabel,
   dayMarks,
   defaultSelectedDay,
   dotsFor,
-  lastClimbed,
   lastClimbedLabel,
   markNames,
   monthGrid,
   shiftMonth,
   upcomingSessions,
-  usesClimbedBy,
+  visitGrid,
+  visitLabel,
   type PlanSession,
 } from '../lib/calendar';
 import { WEEKDAYS, formatLongDate, formatShortDay, monthLabel, monthStart, plural, sameMonth } from '../lib/dates';
@@ -32,12 +33,14 @@ const KEY_STEPS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowU
 /**
  * Plan: a month calendar of planned sessions (rings) and of the days people
  * climbed, taken from logged uses (dots); the chosen day's sessions and
- * climbs; what is coming up; and when each gym was last climbed.
+ * climbs; what is coming up; and a grid of how often each person has climbed
+ * at each gym and outlet. The People chips at the top narrow all of it.
  */
 export function Plan() {
   const { token, data, today, memberName, gymName, gymColor, outletName, deviceZone, sessionZone, sessionPlace } = useGroup();
   const base = `/g/${token}`;
-  const [person, setPerson] = useState(EVERYONE);
+  /** The people switched off. Everyone is on until tapped; not kept between visits. */
+  const [off, setOff] = useState<ReadonlySet<string>>(() => new Set());
   const [month, setMonth] = useState(() => monthStart(today));
   /** The day the person chose; null = whatever the shown month opens on. */
   const [picked, setPicked] = useState<string | null>(null);
@@ -46,11 +49,29 @@ export function Plan() {
   const grid = useRef<HTMLDivElement>(null);
   const focusNext = useRef<string | null>(null);
 
+  // A chip per active member, per former member who climbed or answered a
+  // session, and one for people outside the group when any use was theirs.
+  const people = useMemo(() => {
+    const seen = new Set<string | null>([...data.uses.map((u) => u.used_by_id), ...data.session_attendees.map((a) => a.member_id)]);
+    const chips = data.members.filter((m) => m.active || seen.has(m.id)).map((m) => ({ key: m.id, name: m.name }));
+    return seen.has(null) ? [...chips, { key: OUTSIDE, name: 'Outside the group' }] : chips;
+  }, [data.members, data.uses, data.session_attendees]);
+  const on = useMemo(() => people.filter((p) => !off.has(p.key)), [people, off]);
+  const everyone = on.length === people.length;
+
   const plan = useMemo(
-    () => buildPlan({ uses: data.uses, sessions: data.sessions, attendees: data.session_attendees, today, memberId: person }),
-    [data.uses, data.sessions, data.session_attendees, today, person],
+    () =>
+      buildPlan({
+        uses: data.uses,
+        sessions: data.sessions,
+        attendees: data.session_attendees,
+        today,
+        // Everyone on is no filter at all, so a session nobody has answered still shows.
+        selected: everyone ? undefined : new Set(on.map((p) => p.key)),
+      }),
+    [data.uses, data.sessions, data.session_attendees, today, everyone, on],
   );
-  const last = useMemo(() => lastClimbed(usesClimbedBy(data.uses, person), today), [data.uses, person, today]);
+  const visits = useMemo(() => visitGrid(data.uses, on.map((p) => p.key), today), [data.uses, on, today]);
   const upcoming = useMemo(() => upcomingSessions(plan, today), [plan, today]);
   const weeks = useMemo(() => monthGrid(month), [month]);
 
@@ -94,7 +115,14 @@ export function Plan() {
     }
   };
 
-  const climberLine = (memberId: string | null, passes: number) =>
+  const toggle = (key: string) =>
+    setOff((was) => {
+      const next = new Set(was);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+
+  const climberLine =(memberId: string | null, passes: number) =>
     `${memberId === null ? 'Someone outside the group' : memberName(memberId)} · ${plural(passes, 'pass')} used`;
   const whenOf = (s: PlanSession) => describeSessionTime(s.session, sessionZone(s.session), deviceZone);
   // A new session starts on the chosen day, unless that day has passed.
@@ -113,17 +141,28 @@ export function Plan() {
       }
     >
       <div className="filters">
-        <label className="visually-hidden" htmlFor="plan-person">
-          Person
-        </label>
-        <select id="plan-person" className={`filter${person ? ' filter-on' : ''}`} value={person} onChange={(e) => setPerson(e.target.value)}>
-          <option value={EVERYONE}>Everyone</option>
-          {data.members.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-        </select>
+        <div className="people" role="group" aria-labelledby="plan-people">
+          <span className="label" id="plan-people">
+            People
+          </span>
+          <div className="choice">
+            {people.map((p) => (
+              <button key={p.key} type="button" className="chip people-chip" aria-pressed={!off.has(p.key)} onClick={() => toggle(p.key)}>
+                {p.name}
+              </button>
+            ))}
+            {!everyone && (
+              <button type="button" className="people-all" onClick={() => setOff(new Set())}>
+                All
+              </button>
+            )}
+          </div>
+          {on.length === 0 && (
+            <p className="hint" role="status">
+              Pick at least one person.
+            </p>
+          )}
+        </div>
         {!sameMonth(month, today) && (
           <button type="button" className="pill-button cal-today-button" onClick={() => showMonth(monthStart(today))}>
             Back to this month
@@ -279,18 +318,57 @@ export function Plan() {
         </section>
       )}
 
-      {last.length > 0 && (
+      {visits.length > 0 && (
         <section className="field" aria-labelledby="plan-last">
           <h2 id="plan-last">Last climbed</h2>
-          <ul className="card card-list last-list">
-            {last.map((entry) => (
-              <li key={`${entry.gymId}-${entry.outletId ?? ''}`} className="last-row gymc" style={gymStyle(gymColor(entry.gymId))}>
-                <span className="dot" aria-hidden="true" />
-                <span className="last-name">{[gymName(entry.gymId), outletName(entry.outletId)].filter(Boolean).join(' · ')}</span>
-                <span className="sub">{lastClimbedLabel(entry, today)}</span>
-              </li>
-            ))}
-          </ul>
+          {/* Focusable so the keyboard can scroll it sideways when the columns do not fit. */}
+          <div className="card visits-scroll" role="group" aria-labelledby="plan-last" tabIndex={0}>
+            <table className="visits" aria-labelledby="plan-last" aria-describedby="plan-last-hint">
+              <thead>
+                <tr>
+                  <th scope="col" className="visits-place">
+                    Place
+                  </th>
+                  {on.map((p) => (
+                    <th key={p.key} scope="col" title={p.name}>
+                      <span aria-hidden="true">{columnName(p.name)}</span>
+                      <span className="visually-hidden">{p.name}</span>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {visits.map((row) => (
+                  <tr key={`${row.gymId}-${row.outletId ?? ''}`}>
+                    <th scope="row" className="visits-place gymc" style={gymStyle(gymColor(row.gymId))}>
+                      <span className="visits-place-in">
+                        <span className="dot" aria-hidden="true" />
+                        <span className="visits-place-text">
+                          <span className="visits-name">{[gymName(row.gymId), outletName(row.outletId)].filter(Boolean).join(' · ')}</span>
+                          <span className="sub">{lastClimbedLabel(row, today)}</span>
+                        </span>
+                      </span>
+                    </th>
+                    {row.cells.map((cell, index) => (
+                      <td key={cell.climber} className={cell.visits === 0 ? 'visits-none' : undefined} title={visitLabel(on[index].name, cell, today)}>
+                        {cell.visits === 0 ? (
+                          <>
+                            <span aria-hidden="true">–</span>
+                            <span className="visually-hidden">never</span>
+                          </>
+                        ) : (
+                          cell.visits
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="hint" id="plan-last-hint">
+            Number of days each person climbed there.
+          </p>
         </section>
       )}
 

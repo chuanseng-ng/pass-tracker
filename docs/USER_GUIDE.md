@@ -282,25 +282,72 @@ logged.
 - **Tap a day** to see it underneath: first its sessions, then anything
   climbed that day outside a session.
 - **Next up** lists the next few sessions from today onward, soonest first.
-- **Last climbed** lists every place the group has climbed at, by gym and
-  outlet (for example "BM · Bugis"), with the date of the most recent visit
-  there and how long ago that was, most recent first. Each outlet has its own
-  line; climbing logged without an outlet shows under the gym's name alone.
-- The **Everyone** filter at the top narrows all of this to one person: the
-  sessions that person is Going to or Interested in, and the climbing where
-  that person was the one climbing (whoever's pass it was).
+- **Last climbed**, at the bottom, is a grid of who has climbed where. See
+  [Who has climbed where](#who-has-climbed-where) below.
+- The **People** chips at the top choose whose climbing and sessions you see.
+  See [Choosing people](#choosing-people) below.
 
 A day's climbing goes by the date written on each use, and a session sits on
 its own date at the place where it happens, so everyone sees them on the same
 day wherever they are.
-
-![Plan with nothing planned: a dot per gym climbed and the chosen day's entries](images/9-plan.png)
 
 Climbing that was not part of a session shows as one card per gym and outlet,
 marked **CLIMBED**, with who climbed and how many passes they used. Any logged
 use counts, including one by someone outside the group; buying passes does
 not. Tap a card to open that entry and correct it. If the card covers more
 than one entry it opens History instead.
+
+### Choosing people
+
+Under **People** at the top of Plan there is a chip for each member. Everyone
+starts switched on (the filled chips), which shows everything the group has
+planned and climbed.
+
+- **Tap a name** to switch that person off, and tap it again to switch them
+  back on. Leave two or three on to compare them.
+- **All** appears as soon as someone is off, and switches everyone back on.
+- With nobody on, Plan asks you to pick at least one person and the calendar
+  is empty.
+- **Outside the group** appears as a chip only if a use was logged for someone
+  outside the group. A former member keeps a chip if they climbed or answered
+  a session.
+
+The chips narrow the whole tab: the dots and rings, the chosen day's cards,
+Next up and the Last climbed grid. You see the sessions that any of the chosen
+people is Going to or Interested in, or climbed at, and the climbing where one
+of them was the one climbing (whoever's pass it was). A card lists only the
+chosen people's climbing. A session nobody has answered yet shows only while
+everyone is on.
+
+The choice is not remembered: everyone is on again the next time you open
+Plan.
+
+### Who has climbed where
+
+![Plan with nothing planned: the People chips, a dot per gym climbed, the chosen day's entries, and the Last climbed grid of places by people](images/9-plan.png)
+
+**Last climbed** is a grid covering everything ever logged, not just the month
+on show.
+
+- There is **a row for each place**, by gym and outlet (for example
+  "BM · Bugis"), that any of the chosen people has climbed at. Each outlet has
+  its own row; climbing logged without an outlet is a row under the gym's name
+  alone. Under the name is the most recent date any of them climbed there and
+  how long ago that was ("17 Nov · 29 days ago"). The most recently climbed
+  place is first.
+- There is **a column for each chosen person**. A long name is shortened in
+  the heading.
+- **The number** is how many days that person climbed at that place. Two
+  entries on one day, or one entry that used three passes, still count as one
+  day.
+- **A dash (–)** means that person has never climbed there, so the gaps show
+  who has not been somewhere yet.
+- Uses dated after today are not counted.
+- With many people chosen, **swipe the grid sideways** to see the other
+  columns; the place names stay where they are.
+
+Hold the pointer over a number on a computer to see that person's most recent
+date there ("Ben: 3 visits, last 17 Nov").
 
 ### Planning a session
 

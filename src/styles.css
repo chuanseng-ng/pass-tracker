@@ -1368,27 +1368,110 @@ button.row:focus-visible,
   font-weight: 600;
 }
 
-/* "Last climbed": gym colour dot, gym, date and how long ago. */
-.last-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/* The People chips at the top of Plan: independent on/off buttons. */
+.people {
+  flex: 1 1 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
-.last-row {
-  padding: 9px 14px;
+.people-chip {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.people-all {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.people-all:hover {
+  color: var(--link-hover);
+}
+
+/* "Last climbed": a table of place by person. The place column stays put
+   while the people's columns scroll sideways inside the card. */
+.visits-scroll {
+  /* Positioned, so the hidden full names and "never" scroll with their cells
+     instead of widening the page. */
+  position: relative;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.visits {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+}
+.visits th,
+.visits td {
+  padding: 9px 4px;
+  min-width: 40px;
+  text-align: center;
+  vertical-align: middle;
+  background: var(--card);
+}
+.visits thead th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.visits tbody th,
+.visits tbody td {
+  border-top: 1px solid var(--line);
+}
+.visits td {
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.visits td:last-child,
+.visits thead th:last-child {
+  padding-right: 10px;
+}
+.visits td.visits-none {
+  font-weight: 400;
+  color: var(--muted);
+}
+.visits .visits-place {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 132px;
+  padding: 9px 8px 9px 14px;
+  text-align: left;
+  border-right: 1px solid var(--line);
+}
+.visits-place-in {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-.last-name {
-  flex: 1;
+/* Wide enough for a long outlet name on one line; a longer word still breaks
+   rather than pushing the people's columns off the card. */
+.visits-place-text {
   min-width: 0;
+  max-width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.visits-name {
   font-size: 14px;
   font-weight: 600;
-  overflow-wrap: anywhere;
+  color: var(--ink);
+  overflow-wrap: break-word;
 }
-.last-row .sub {
-  white-space: nowrap;
+.visits .sub {
+  font-weight: 400;
 }
 
 .debt-top {

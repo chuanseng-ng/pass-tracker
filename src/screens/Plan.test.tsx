@@ -24,6 +24,17 @@ function climb(date: string, gym: string, climber: string | null, passes = 1, ou
 const day = (name: string | RegExp) => screen.getByRole('button', { name });
 const dotsIn = (button: HTMLElement) => button.querySelectorAll('.cal-dot').length;
 const monthTitle = () => document.getElementById('cal-title')!;
+/** The selected day or days of the calendar (the People chips are pressed buttons too). */
+const pressedDays = () => within(document.querySelector<HTMLElement>('.cal-grid')!).queryAllByRole('button', { pressed: true });
+const people = () => within(screen.getByRole('group', { name: 'People' }));
+const chip = (name: string) => people().getByRole('button', { name });
+/** The buttons in the People group, with "(off)" after a person who is switched off. */
+const chips = () => people().getAllByRole('button').map((b) => `${b.textContent}${b.getAttribute('aria-pressed') === 'false' ? ' (off)' : ''}`);
+const grid = () => screen.getByRole('table', { name: 'Last climbed' });
+/** The grid's body as text: the place, its date line, then a cell per person. */
+const gridRows = () => [...grid().querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((cell) => cell.textContent));
+const gridColumns = () => within(grid()).getAllByRole('columnheader').map((th) => th.querySelector('.visually-hidden')?.textContent ?? th.textContent);
+const NEVER = '–never';
 const openPlan = async (viewer?: string) => {
   group.open('/plan', viewer);
   await screen.findByRole('heading', { name: 'Plan' });
@@ -70,7 +81,7 @@ describe('Plan: the month calendar', () => {
     const today = day('Thursday 3 December, today, no climbing logged');
     expect(today).toHaveAttribute('aria-current', 'date');
     expect(today).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getAllByRole('button', { pressed: true })).toHaveLength(1);
+    expect(pressedDays()).toHaveLength(1);
     expect(screen.getByRole('heading', { name: 'Thursday 3 December' })).toBeInTheDocument();
     expect(screen.getByText('Climbed', { selector: '.cal-key' })).toBeInTheDocument();
     // The legend explains both marks, and planning starts from the header.
@@ -144,7 +155,7 @@ describe('Plan: the month calendar', () => {
     await user.click(screen.getByRole('button', { name: 'Previous month' }));
     expect(monthTitle()).toHaveTextContent('October 2026');
     expect(screen.getByText('No climbing logged this month.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { pressed: true })).not.toBeInTheDocument();
+    expect(pressedDays()).toHaveLength(0);
 
     await user.click(screen.getByRole('button', { name: 'Back to this month' }));
     expect(monthTitle()).toHaveTextContent('December 2026');
@@ -249,62 +260,281 @@ describe('Plan: last climbed', () => {
     await climb('2026-11-04', 'Boulder Hall', 'Ben');
     await openPlan();
 
-    const list = screen.getByRole('list');
-    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Boulder Hall17 Nov · 16 days ago', 'Cliff Lab21 Oct · 43 days ago']);
-    expect(within(list).queryByText('Granite Co')).not.toBeInTheDocument();
+    expect(gridColumns()).toEqual(['Place', 'Ana', 'Ben', 'Cho']);
+    expect(gridRows()).toEqual([
+      ['Boulder Hall17 Nov · 16 days ago', '1', '1', NEVER],
+      ['Cliff Lab21 Oct · 43 days ago', '1', NEVER, NEVER],
+    ]);
+    expect(within(grid()).queryByText('Granite Co')).not.toBeInTheDocument();
+    expect(screen.getByText('Number of days each person climbed there.')).toBeInTheDocument();
+    // Each place carries its gym's colour dot.
+    const dots = [...grid().querySelectorAll<HTMLElement>('tbody th')].map((th) => th.style.getPropertyValue('--gym-l'));
+    expect(dots).toEqual(['#2F6FDE', '#C2410C']);
   });
 
   it('says today and yesterday in words', async () => {
     await climb('2026-12-03', 'Cliff Lab', 'Ana');
     await climb('2026-12-02', 'Boulder Hall', 'Ana');
     await openPlan();
-    expect(within(screen.getByRole('list')).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Cliff Lab3 Dec · today', 'Boulder Hall2 Dec · yesterday']);
+    expect(gridRows().map((row) => row[0])).toEqual(['Cliff Lab3 Dec · today', 'Boulder Hall2 Dec · yesterday']);
+  });
+
+  it('counts the days each person climbed at a place, not uses or passes, and leaves out the future', async () => {
+    await climb('2026-11-04', 'Boulder Hall', 'Ana', 1, 'East');
+    await climb('2026-11-17', 'Boulder Hall', 'Ana', 3, 'East');
+    await climb('2026-11-17', 'Boulder Hall', 'Ana', 1, 'East');
+    await climb('2026-11-17', 'Boulder Hall', 'Ben', 2, 'East');
+    await climb('2026-11-10', 'Boulder Hall', 'Ben');
+    await climb('2026-12-20', 'Boulder Hall', 'Cho', 1, 'East');
+    await climb('2026-12-21', 'Cliff Lab', 'Cho');
+    await openPlan();
+
+    expect(gridRows()).toEqual([
+      ['Boulder Hall · East17 Nov · 16 days ago', '2', '1', NEVER],
+      ['Boulder Hall10 Nov · 23 days ago', NEVER, '1', NEVER],
+    ]);
+  });
+
+  it('is a real table: a caption from its heading, column and row headers, and each cell spelled out', async () => {
+    await climb('2026-11-04', 'Boulder Hall', 'Ana', 1, 'East');
+    await climb('2026-11-17', 'Boulder Hall', 'Ana', 1, 'East');
+    await climb('2026-10-21', 'Cliff Lab', 'Ben');
+    await openPlan();
+
+    const table = grid();
+    expect(table.tagName).toBe('TABLE');
+    expect(table).toHaveAccessibleDescription('Number of days each person climbed there.');
+    expect(within(screen.getByRole('region', { name: 'Last climbed' })).getByRole('heading', { name: 'Last climbed' })).toBeInTheDocument();
+    const columns = within(table).getAllByRole('columnheader');
+    expect(columns.map((th) => th.getAttribute('scope'))).toEqual(['col', 'col', 'col', 'col']);
+    expect(columns.map((th) => th.getAttribute('title'))).toEqual([null, 'Ana', 'Ben', 'Cho']);
+    const rows = within(table).getAllByRole('rowheader');
+    expect(rows).toHaveLength(2);
+    expect(rows.every((th) => th.getAttribute('scope') === 'row')).toBe(true);
+    expect(rows[0]).toHaveTextContent('Boulder Hall · East');
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
+
+    const cells = within(within(table).getAllByRole('row')[1]).getAllByRole('cell');
+    expect(cells.map((td) => td.getAttribute('title'))).toEqual(['Ana: 2 visits, last 17 Nov', 'Ben: never', 'Cho: never']);
+    // Never is a muted dash to the eye and the word to a screen reader, not a "0".
+    expect(cells[1]).toHaveClass('visits-none');
+    expect(cells[1].querySelector('[aria-hidden="true"]')).toHaveTextContent('–');
+    expect(within(cells[1]).getByText('never')).toHaveClass('visually-hidden');
+    expect(table).not.toHaveTextContent('0');
+    // The card scrolls sideways when there are many people, so the keyboard can reach it.
+    expect(table.parentElement).toHaveAttribute('tabindex', '0');
+    expect(table.parentElement).toHaveAccessibleName('Last climbed');
+  });
+
+  it('heads a column with a shortened name when it is long, keeping the full one for assistive tech', async () => {
+    const long = await group.api.saveMember(group.token, { name: 'Bartholomew Jones' });
+    group.ids[long.name] = long.id;
+    await climb('2026-11-17', 'Boulder Hall', 'Bartholomew Jones');
+    await openPlan();
+    const column = within(grid()).getByRole('columnheader', { name: 'Bartholomew Jones' });
+    expect(column.querySelector('[aria-hidden="true"]')).toHaveTextContent('Barthol…');
+    expect(column).toHaveAttribute('title', 'Bartholomew Jones');
   });
 
   it('is left out, with a neutral line for the day, when nothing has been logged', async () => {
     await openPlan();
     expect(screen.getByText('No climbing logged on this day.')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Last climbed' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(document.querySelectorAll('.cal-dots')).toHaveLength(0);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
 
-describe('Plan: the member filter', () => {
-  it('defaults to Everyone and narrows dots, cards and last climbed to one member', async () => {
-    const user = userEvent.setup();
+describe('Plan: the People chips', () => {
+  /** Ana and Ben today, Ana on Tuesday, and Cho at Cliff Lab on Ben's pass in November. */
+  const someClimbing = async () => {
     await climb('2026-12-03', 'Boulder Hall', 'Ana');
     await climb('2026-12-03', 'Cliff Lab', 'Ben', 2, 'Quay');
     await climb('2026-12-01', 'Boulder Hall', 'Ana');
     await climb('2026-11-20', 'Cliff Lab', 'Cho', 1, null, 'Ben');
+  };
+
+  it('has everyone switched on to begin with, which shows everything as before', async () => {
+    await someClimbing();
     await openPlan();
 
-    const filter = screen.getByLabelText('Person');
-    expect(filter).toHaveValue('');
-    expect(within(filter).getAllByRole('option').map((o) => o.textContent)).toEqual(['Everyone', 'Ana', 'Ben', 'Cho']);
-    expect(dotsIn(day(/^Thursday 3 December, today, climbed at Boulder Hall and Cliff Lab$/))).toBe(2);
-    // Each outlet has its own row: Cliff Lab at Quay, and Cliff Lab with no outlet named.
-    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'Boulder Hall3 Dec · today',
-      'Cliff Lab · Quay3 Dec · today',
-      'Cliff Lab20 Nov · 13 days ago',
-    ]);
+    expect(chips()).toEqual(['Ana', 'Ben', 'Cho']);
+    expect(people().getAllByRole('button').every((b) => b.classList.contains('chip'))).toBe(true);
+    // Independent on/off buttons, not a pick-one group.
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Person')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'All' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Pick at least one person.')).not.toBeInTheDocument();
 
-    await user.selectOptions(filter, 'Ben');
+    expect(dotsIn(day(/^Thursday 3 December, today, climbed at Boulder Hall and Cliff Lab$/))).toBe(2);
+    expect(screen.getAllByRole('link', { name: /Climbed/ })).toHaveLength(2);
+    // Each outlet has its own row: Cliff Lab at Quay, and Cliff Lab with no outlet named.
+    expect(gridColumns()).toEqual(['Place', 'Ana', 'Ben', 'Cho']);
+    expect(gridRows()).toEqual([
+      ['Boulder Hall3 Dec · today', '2', NEVER, NEVER],
+      ['Cliff Lab · Quay3 Dec · today', NEVER, '1', NEVER],
+      ['Cliff Lab20 Nov · 13 days ago', NEVER, NEVER, '1'],
+    ]);
+  });
+
+  it('switching one person off drops their dots, cards, rows and column', async () => {
+    const user = userEvent.setup();
+    await someClimbing();
+    await openPlan();
+
+    await user.click(chip('Ana'));
+    expect(chips()).toEqual(['Ana (off)', 'Ben', 'Cho', 'All']);
     expect(dotsIn(day('Thursday 3 December, today, climbed at Cliff Lab'))).toBe(1);
     expect(day('Tuesday 1 December, no climbing logged')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Cliff Lab · Quay/ })).toHaveTextContent('Ben · 2 passes used');
     expect(screen.queryByRole('link', { name: /Boulder Hall/ })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Cliff Lab · Quay3 Dec · today']);
+    expect(gridColumns()).toEqual(['Place', 'Ben', 'Cho']);
+    expect(gridRows()).toEqual([
+      ['Cliff Lab · Quay3 Dec · today', '1', NEVER],
+      ['Cliff Lab20 Nov · 13 days ago', NEVER, '1'],
+    ]);
+
+    // Tapping again switches them back on.
+    await user.click(chip('Ana'));
+    expect(chips()).toEqual(['Ana', 'Ben', 'Cho']);
+    expect(gridRows()).toHaveLength(3);
+  });
+
+  it('narrows everything to one person, going by who climbed and not whose pass it was', async () => {
+    const user = userEvent.setup();
+    await someClimbing();
+    await openPlan();
+
+    await user.click(chip('Ana'));
+    await user.click(chip('Cho'));
+    expect(dotsIn(day('Thursday 3 December, today, climbed at Cliff Lab'))).toBe(1);
+    expect(gridRows()).toEqual([['Cliff Lab · Quay3 Dec · today', '1']]);
 
     // Cho climbed on Ben's pass: it is Cho's day, not Ben's.
-    await user.selectOptions(filter, 'Cho');
+    await user.click(chip('Ben'));
+    await user.click(chip('Cho'));
+    expect(chips()).toEqual(['Ana (off)', 'Ben (off)', 'Cho', 'All']);
     expect(day('Thursday 3 December, today, no climbing logged')).toBeInTheDocument();
     expect(screen.getByText('No climbing logged on this day.')).toBeInTheDocument();
-    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Cliff Lab20 Nov · 13 days ago']);
+    expect(gridRows()).toEqual([['Cliff Lab20 Nov · 13 days ago', '1']]);
+  });
 
-    await user.selectOptions(filter, 'Everyone');
-    expect(screen.getAllByRole('link', { name: /Climbed/ })).toHaveLength(2);
+  it('compares two people side by side, showing a place only one of them has been to', async () => {
+    const user = userEvent.setup();
+    await climb('2026-11-04', 'Boulder Hall', 'Ana', 1, 'East');
+    await climb('2026-11-17', 'Boulder Hall', 'Ana', 1, 'East');
+    await climb('2026-11-10', 'Boulder Hall', 'Ben', 1, 'East');
+    await climb('2026-11-25', 'Cliff Lab', 'Ben', 1, 'Quay');
+    await climb('2026-11-28', 'Boulder Hall', 'Cho', 1, 'West');
+    await openPlan();
+    expect(gridRows()).toHaveLength(3);
+
+    await user.click(chip('Cho'));
+    expect(gridColumns()).toEqual(['Place', 'Ana', 'Ben']);
+    // Cho's place is gone, and each row's date is the latest among Ana and Ben.
+    expect(gridRows()).toEqual([
+      ['Cliff Lab · Quay25 Nov · 8 days ago', NEVER, '1'],
+      ['Boulder Hall · East17 Nov · 16 days ago', '2', '1'],
+    ]);
+    const quay = within(within(grid()).getByRole('row', { name: /Cliff Lab · Quay/ })).getAllByRole('cell');
+    expect(quay.map((td) => td.getAttribute('title'))).toEqual(['Ana: never', 'Ben: 1 visit, last 25 Nov']);
+    expect(quay[0]).toHaveClass('visits-none');
+    expect(quay[1]).not.toHaveClass('visits-none');
+  });
+
+  it('"All" switches everyone back on and then goes away', async () => {
+    const user = userEvent.setup();
+    await someClimbing();
+    await openPlan();
+    await user.click(chip('Ana'));
+    await user.click(chip('Ben'));
+    expect(gridColumns()).toEqual(['Place', 'Cho']);
+
+    await user.click(screen.getByRole('button', { name: 'All' }));
+    expect(chips()).toEqual(['Ana', 'Ben', 'Cho']);
+    expect(screen.queryByRole('button', { name: 'All' })).not.toBeInTheDocument();
+    expect(dotsIn(day(/^Thursday 3 December, today, climbed at Boulder Hall and Cliff Lab$/))).toBe(2);
+    expect(gridColumns()).toEqual(['Place', 'Ana', 'Ben', 'Cho']);
+    expect(gridRows()).toHaveLength(3);
+  });
+
+  it('with nobody switched on, asks for a person and shows an empty calendar and no grid', async () => {
+    const user = userEvent.setup();
+    await someClimbing();
+    await openPlan();
+    for (const name of ['Ana', 'Ben', 'Cho']) await user.click(chip(name));
+
+    expect(chips()).toEqual(['Ana (off)', 'Ben (off)', 'Cho (off)', 'All']);
+    expect(screen.getByRole('status')).toHaveTextContent('Pick at least one person.');
+    expect(document.querySelectorAll('.cal-dots')).toHaveLength(0);
+    expect(day('Thursday 3 December, today, no climbing logged')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('No climbing logged on this day.')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Last climbed' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    await user.click(chip('Ben'));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(gridRows()).toEqual([['Cliff Lab · Quay3 Dec · today', '1']]);
+  });
+
+  it('adds "Outside the group" only when someone outside the group has climbed', async () => {
+    const user = userEvent.setup();
+    await climb('2026-12-01', 'Boulder Hall', 'Ana');
+    await openPlan();
+    expect(chips()).toEqual(['Ana', 'Ben', 'Cho']);
+    cleanup();
+
+    await climb('2026-12-02', 'Cliff Lab', null, 2);
+    await climb('2026-12-02', 'Cliff Lab', null);
+    await openPlan();
+    expect(chips()).toEqual(['Ana', 'Ben', 'Cho', 'Outside the group']);
+    const outside = within(grid()).getByRole('columnheader', { name: 'Outside the group' });
+    expect(outside.querySelector('[aria-hidden="true"]')).toHaveTextContent('Outside');
+    expect(gridRows()).toEqual([
+      ['Cliff Lab2 Dec · yesterday', NEVER, NEVER, NEVER, '1'],
+      ['Boulder Hall1 Dec · 2 days ago', '1', NEVER, NEVER, NEVER],
+    ]);
+
+    await user.click(chip('Outside the group'));
+    expect(day('Wednesday 2 December, no climbing logged')).toBeInTheDocument();
+    expect(gridRows()).toEqual([['Boulder Hall1 Dec · 2 days ago', '1', NEVER, NEVER]]);
+    for (const name of ['Ana', 'Ben', 'Cho', 'Outside the group']) await user.click(chip(name));
+    expect(dotsIn(day('Wednesday 2 December, climbed at Cliff Lab'))).toBe(1);
+    expect(gridRows()).toEqual([['Cliff Lab2 Dec · yesterday', '1']]);
+  });
+
+  it('keeps a former member who climbed or answered a session, and leaves out one who did neither', async () => {
+    for (const name of ['Dev', 'Eli', 'Fay']) group.ids[name] = (await group.api.saveMember(group.token, { name })).id;
+    await climb('2026-11-17', 'Boulder Hall', 'Dev');
+    await group.api.saveSession(group.token, {
+      gym_id: group.ids['Cliff Lab'],
+      outlet_id: null,
+      place_name: null,
+      time_zone: null,
+      session_date: '2026-12-05',
+      start_time: null,
+      end_time: null,
+      note: null,
+      created_by: group.ids['Ana'],
+      going: [group.ids['Eli']],
+    });
+    for (const name of ['Dev', 'Eli', 'Fay']) await group.api.saveMember(group.token, { id: group.ids[name], name, active: false });
+    await openPlan();
+
+    expect(chips()).toEqual(['Ana', 'Ben', 'Cho', 'Dev', 'Eli']);
+    expect(gridRows()).toEqual([['Boulder Hall17 Nov · 16 days ago', NEVER, NEVER, NEVER, '1', NEVER]]);
+  });
+
+  it('is not kept between visits: everyone is on again when Plan is reopened', async () => {
+    const user = userEvent.setup();
+    await someClimbing();
+    await openPlan();
+    await user.click(chip('Ana'));
+    expect(chips()).toContain('Ana (off)');
+    cleanup();
+    await openPlan();
+    expect(chips()).toEqual(['Ana', 'Ben', 'Cho']);
   });
 });

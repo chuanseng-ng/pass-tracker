@@ -57,6 +57,36 @@ const daysAgo = (days) => {
 };
 const radio = (name) => page.getByRole('radio', { name, exact: true });
 const tab = (name) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true });
+/** The People chips at the top of Plan. */
+const people = page.getByRole('group', { name: 'People' });
+const chip = (name) => people.getByRole('button', { name, exact: true });
+const chipsOn = () => people.locator('button[aria-pressed="true"]').allTextContents();
+/**
+ * The "Last climbed" grid as text: the column headings, then per row the
+ * place, how long ago, and each person's visits ("never" for none).
+ */
+const gridOf = () =>
+  page.evaluate(() => {
+    const table = document.querySelector('table.visits');
+    if (!table) return [];
+    const spoken = (cell) => (cell.querySelector('.visually-hidden') ?? cell).textContent.trim();
+    return [
+      [...table.querySelectorAll('thead th')].map(spoken),
+      ...[...table.querySelectorAll('tbody tr')].map((tr) => [
+        tr.querySelector('.visits-name').textContent,
+        tr.querySelector('th .sub').textContent.split(' · ')[1],
+        ...[...tr.querySelectorAll('td')].map(spoken),
+      ]),
+    ];
+  });
+const sameGrid = (actual, expected, what) => {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${what}, "Last climbed" reads: ${JSON.stringify(actual)}`);
+};
+/** The page itself must never scroll sideways; only the grid's card may. */
+const noSidewaysScroll = async (what) => {
+  const [content, width] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  if (content > width) throw new Error(`${what} scrolls sideways: ${content}px of content in ${width}px`);
+};
 
 async function addGym(name, days, outlets, colour) {
   await tab('Settings').click();
@@ -254,7 +284,8 @@ try {
 
   // --- plan: the calendar of past climbing ----------------------------------------
   // Earlier days need passes bought before them: Ben buys at Summit Yard ten
-  // days ago, then climbs there with Cho nine days ago and Dev two days ago.
+  // days ago, then climbs there with Cho nine days ago, again on his own five
+  // days ago, and Dev goes two days ago.
   await tab('Home').click();
   await page.getByRole('link', { name: 'Add purchase' }).click();
   await radio('Summit Yard').click();
@@ -264,7 +295,7 @@ try {
   await page.getByLabel('Bought on').fill(daysAgo(10));
   await page.getByRole('button', { name: 'Save purchase' }).click();
   await page.getByRole('heading', { name: 'My passes' }).waitFor();
-  for (const [left, climber, ago] of [[6, 'Ben', 9], [5, 'Cho', 9], [4, 'Dev', 2]]) {
+  for (const [left, climber, ago] of [[6, 'Ben', 9], [5, 'Cho', 9], [4, 'Ben', 5], [3, 'Dev', 2]]) {
     await page.getByRole('link', { name: 'Log a use' }).click();
     await radio('Summit Yard').click();
     await radio(`Ben · ${left} left`).click();
@@ -287,20 +318,30 @@ try {
   // Boulder Hall was climbed at West and with no outlet given, so it has two cards.
   if ((await page.locator('.day-card').count()) !== 4) throw new Error('Today does not show a card for each gym and outlet climbed');
   await page.locator('.day-card', { hasText: 'Boulder Hall' }).getByText('Ben · 2 passes used').waitFor();
-  const last = await page.locator('.last-row').allTextContents();
-  // One row per gym and outlet: Boulder Hall at West and with no outlet given are separate.
-  if (
-    last.length !== 5 ||
-    !last[0].endsWith('· today') ||
-    !last.some((row) => row.startsWith('Boulder Hall · West')) ||
-    !last.some((row) => row.startsWith('Granite Co · Depot')) ||
-    !last[4].startsWith('Summit Yard') ||
-    !last[4].endsWith('· 2 days ago')
-  ) {
-    throw new Error(`Last climbed reads: ${last.join(' / ')}`);
-  }
+  // Everyone is switched on to begin with, and there is nothing to switch back on.
+  if ((await chipsOn()).join('|') !== 'Ana|Ben|Cho|Dev') throw new Error(`The People switched on are ${(await chipsOn()).join(', ')}`);
+  if (await people.getByRole('button', { name: 'All', exact: true }).count()) throw new Error('"All" shows while everyone is on');
+  // "Last climbed" is a grid: a row per gym and outlet (Boulder Hall at West
+  // and with no outlet given are separate), a column per person, and the
+  // number of days each climbed there. Ben was at Summit Yard on two days.
+  sameGrid(
+    await gridOf(),
+    [
+      ['Place', 'Ana', 'Ben', 'Cho', 'Dev'],
+      ['Boulder Hall · West', 'today', 'never', '1', 'never', 'never'],
+      ['Boulder Hall', 'today', '1', 'never', 'never', 'never'],
+      ['Granite Co · Depot', 'today', '1', 'never', 'never', 'never'],
+      ['Chalk Room', 'today', '1', 'never', 'never', 'never'],
+      ['Summit Yard', '2 days ago', 'never', '2', '1', '1'],
+    ],
+    'With everyone on',
+  );
+  await page.getByRole('table', { name: 'Last climbed' }).waitFor();
+  await page.locator('.visits tbody tr', { hasText: 'Summit Yard' }).locator(`td[title^="Ben: 2 visits, last "]`).waitFor();
+  await page.getByText('Number of days each person climbed there.').waitFor();
+  await noSidewaysScroll('Plan');
   await shot('9-plan');
-  done('Plan opens on this month with today selected: three gym dots, four cards, and five places under "Last climbed"');
+  done('Plan opens on this month with today selected: three gym dots, four cards, and a grid of five places by four people under "Last climbed"');
 
   // Nine days ago may be in the month before.
   if (!(await dayCell(daysAgo(9)).count())) await page.getByRole('button', { name: 'Previous month' }).click();
@@ -308,18 +349,45 @@ try {
   const both = page.locator('.day-card', { hasText: 'Summit Yard' });
   await both.getByText('Ben · 1 pass used').waitFor();
   await both.getByText('Cho · 1 pass used').waitFor();
-  await page.getByLabel('Person').selectOption({ label: 'Cho' });
+  // Switch Ana and Dev off to compare Ben and Cho: only the places either has been to.
+  await chip('Ana').click();
+  await chip('Dev').click();
+  if ((await chipsOn()).join('|') !== 'Ben|Cho') throw new Error(`After switching two off, the People on are ${(await chipsOn()).join(', ')}`);
+  sameGrid(
+    await gridOf(),
+    [
+      ['Place', 'Ben', 'Cho'],
+      ['Boulder Hall · West', 'today', '1', 'never'],
+      ['Summit Yard', '5 days ago', '2', '1'],
+    ],
+    'Comparing Ben and Cho',
+  );
+  await both.getByText('Ben · 1 pass used').waitFor();
   await both.getByText('Cho · 1 pass used').waitFor();
-  if (await both.getByText('Ben · 1 pass used').count()) throw new Error('The member filter still shows Ben');
-  if ((await page.locator('.last-row').count()) !== 1) throw new Error('The member filter did not narrow "Last climbed" to one gym');
-  await page.getByLabel('Person').selectOption({ label: 'Everyone' });
+  await shot('plan-two-people');
+  // Then just Cho.
+  await chip('Ben').click();
+  await both.getByText('Cho · 1 pass used').waitFor();
+  if (await both.getByText('Ben · 1 pass used').count()) throw new Error('The People chips still show Ben');
+  sameGrid(await gridOf(), [['Place', 'Cho'], ['Summit Yard', '9 days ago', '1']], 'With only Cho on');
+  if (await dayCell(daysAgo(5)).locator('.cal-dot').count()) throw new Error('Ben’s day still has a dot with only Cho on');
+  // Nobody: a prompt, an empty calendar and no grid.
+  await chip('Cho').click();
+  await page.getByText('Pick at least one person.').waitFor();
+  if (await page.locator('.cal-dot:not(.cal-dot-key)').count()) throw new Error('The calendar still has dots with nobody selected');
+  if (await page.locator('.visits').count()) throw new Error('The grid still shows with nobody selected');
+  // "All" switches everyone back on.
+  await people.getByRole('button', { name: 'All', exact: true }).click();
+  if ((await chipsOn()).join('|') !== 'Ana|Ben|Cho|Dev') throw new Error('"All" did not switch everyone back on');
+  if ((await gridOf()).length !== 6) throw new Error('"All" did not bring the whole grid back');
+  await both.getByText('Ben · 1 pass used').waitFor();
   // A day with a single use opens that use for editing.
   if (!(await dayCell(daysAgo(2)).count())) await page.getByRole('button', { name: /^(Next month|Back to this month)$/ }).first().click();
   await dayCell(daysAgo(2)).click();
   await page.locator('.day-card', { hasText: 'Dev · 1 pass used' }).click();
   await page.getByRole('heading', { name: 'Edit use' }).waitFor();
   if ((await page.getByLabel('Date').inputValue()) !== daysAgo(2)) throw new Error('The card did not open its own use');
-  done('Plan shows an earlier day with two climbers, filters by member, and opens a single use for editing');
+  done('Plan shows an earlier day with two climbers, narrows to the people switched on (two, one, nobody, then All), and opens a single use for editing');
 
   // The choice of member survives a reload (remembered on this device).
   await page.goto(link);
