@@ -10,27 +10,24 @@ export function gymStyle(color: GymColor): CSSProperties {
 }
 
 interface HolesProps {
-  /** Every pass bought. */
+  /** Passes bought in the purchases that are still valid (not used up, not expired). */
   total: number;
   /** Passes still usable. */
   left: number;
-  /** Passes that expired unused. */
-  lost?: number;
   /** How many of the passes left are about to be used (ringed), on Log a use. */
   next?: number;
 }
 
 /**
- * One hole per pass bought: used ones first (punched out), then any that
- * expired unused (struck through), then the ones left (solid, gym colour).
+ * One hole per pass in the purchases still valid: used ones first (punched
+ * out), then the ones left (solid, gym colour).
  * Decoration only; the numbers beside it carry the meaning, so it is hidden
  * from screen readers. Must sit inside an element with the class `gymc`.
  */
-export function PunchHoles({ total, left, lost = 0, next = 0 }: HolesProps) {
+export function PunchHoles({ total, left, next = 0 }: HolesProps) {
   if (!(total > 0)) return null;
   const leftCount = Math.max(0, Math.min(left, total));
-  const lostCount = Math.max(0, Math.min(lost, total - leftCount));
-  const usedCount = total - leftCount - lostCount;
+  const usedCount = total - leftCount;
   const nextCount = Math.max(0, Math.min(next, leftCount));
 
   if (total > MAX_HOLES) {
@@ -42,7 +39,6 @@ export function PunchHoles({ total, left, lost = 0, next = 0 }: HolesProps) {
   }
   const holes: string[] = [
     ...Array<string>(usedCount).fill('hole hole-used'),
-    ...Array<string>(lostCount).fill('hole hole-lost'),
     ...Array<string>(nextCount).fill('hole hole-next'),
     ...Array<string>(leftCount - nextCount).fill('hole hole-left'),
   ];
@@ -64,7 +60,7 @@ interface TicketProps extends HolesProps {
 }
 
 /** A pass balance drawn as a ticket: header, tear-off line, then the holes. */
-export function Ticket({ color, name, sub, total, left, lost, next }: TicketProps) {
+export function Ticket({ color, name, sub, total, left, next }: TicketProps) {
   return (
     <div className="card ticket gymc" style={gymStyle(color)}>
       <div className="ticket-head">
@@ -74,12 +70,12 @@ export function Ticket({ color, name, sub, total, left, lost, next }: TicketProp
           {sub}
         </div>
         <div className="ticket-count">
-          <strong>{left}</strong> <span className="muted">of {total} left</span>
+          <strong>{left}</strong> <span className="muted">{total > 0 ? `of ${total} left` : 'left'}</span>
         </div>
       </div>
       {total > 0 && (
         <div className="ticket-holes">
-          <PunchHoles total={total} left={left} lost={lost} next={next} />
+          <PunchHoles total={total} left={left} next={next} />
         </div>
       )}
     </div>

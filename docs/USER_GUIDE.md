@@ -60,21 +60,25 @@ because the list gives whoever holds the phone a way back into the group.
   "plus 1 pass not priced yet" means there is also a pass whose cost can't be
   worked out yet (see [Price not set](#price-not-set)).
 - **Expiring soon**: your batches of passes that expire within 90 days.
-- **Balances**: for each gym, how many of your passes are left out of all you
-  have bought there, and the next expiry date. "Show … gyms with no passes"
+- **Balances**: for each gym, how many of your passes are left out of the
+  purchases still valid there, and the next expiry date. "Show … gyms with no passes"
   lists the rest.
 - **Log a use** and **Add purchase** are the two things you will do most.
 
 ### Reading the punch card
 
-Each gym's balance is drawn as a punch card, with one hole for every pass you
-have bought there:
+Each gym's balance is drawn as a punch card, with one hole for every pass in
+the purchases that are **still valid**: the ones that have passes left and
+have not expired.
 
 - **Empty holes** are passes that have been **used**.
 - **Solid holes**, in the gym's colour, are passes you still have **left**.
-- A hole with a **line through it** is a pass that **expired unused**.
 
-The numbers above the holes ("7 of 10 left") say the same thing. A card with
+The numbers above the holes ("7 of 10 left") say the same thing. A purchase
+drops out of the card and the total once it is used up or has expired, so an
+old batch of 10 that is finished no longer counts: with a new batch of 10
+untouched the card reads "10 of 10 left", not "10 of 20 left". A gym where
+nothing is valid reads "0 left". A card with
 more than 150 passes shows a bar instead of holes.
 
 Every gym has its own colour, used wherever that gym appears. The app picks
@@ -156,7 +160,8 @@ a decimal point. See [More than one currency](#more-than-one-currency).
   soonest**. Batches with no expiry date are used last.
 - A batch can still be used on its expiry date. From the next day, any passes
   left in it are **lost to the owner**: they disappear from the balance, and
-  nobody else is charged for them. Home shows them as "expired unused".
+  nobody else is charged for them. Home shows them as "expired unused" under
+  the gym's name; they are not part of the card's total.
 
 ## Group overview
 

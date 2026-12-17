@@ -16,8 +16,7 @@ export function Overview() {
     return {
       gym,
       remaining: balances.reduce((n, b) => n + b.remaining, 0),
-      purchased: balances.reduce((n, b) => n + b.purchasedTotal, 0),
-      lost: balances.reduce((n, b) => n + b.lost, 0),
+      total: balances.reduce((n, b) => n + b.validTotal, 0),
       split: data.members
         .map((m) => ({ name: m.name, remaining: balances.find((b) => b.ownerId === m.id)?.remaining ?? 0 }))
         .filter((s) => s.remaining > 0),
@@ -34,14 +33,13 @@ export function Overview() {
       base={base}
       action={<HeaderLink to={base}>My passes</HeaderLink>}
     >
-      {withPasses.map(({ gym, remaining, purchased, lost, split }) => (
+      {withPasses.map(({ gym, remaining, total, split }) => (
         <Ticket
           key={gym.id}
           color={gymColor(gym.id)}
           name={gym.name}
-          total={purchased}
+          total={total}
           left={remaining}
-          lost={lost}
           sub={<div className="sub">{split.map((s) => `${s.name} ${s.remaining}`).join(' · ')}</div>}
         />
       ))}

@@ -165,9 +165,8 @@ export function Home() {
             key={gym.id}
             color={gymColor(gym.id)}
             name={gym.name}
-            total={balance.purchasedTotal}
+            total={balance.validTotal}
             left={balance.remaining}
-            lost={balance.lost}
             sub={
               <>
                 {balance.remaining > 0 && (

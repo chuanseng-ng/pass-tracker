@@ -18,18 +18,18 @@ afterEach(() => {
 function holes(root: HTMLElement = document.body) {
   const all = [...root.querySelectorAll('.hole')].map((h) => h.className.replace('hole hole-', ''));
   const count = (kind: string) => all.filter((k) => k === kind).length;
-  return { order: all.filter((k, i) => k !== all[i - 1]), used: count('used'), lost: count('lost'), next: count('next'), left: count('left') };
+  return { order: all.filter((k, i) => k !== all[i - 1]), used: count('used'), next: count('next'), left: count('left') };
 }
 
 describe('PunchHoles', () => {
-  it('draws one hole per pass: used first, then expired, then left', () => {
-    render(<PunchHoles total={10} left={5} lost={2} />);
-    expect(holes()).toEqual({ order: ['used', 'lost', 'left'], used: 3, lost: 2, next: 0, left: 5 });
+  it('draws one hole per pass: used first, then left', () => {
+    render(<PunchHoles total={10} left={7} />);
+    expect(holes()).toEqual({ order: ['used', 'left'], used: 3, next: 0, left: 7 });
   });
 
   it('rings the passes about to be used, taken from the ones left', () => {
     render(<PunchHoles total={10} left={8} next={3} />);
-    expect(holes()).toEqual({ order: ['used', 'next', 'left'], used: 2, lost: 0, next: 3, left: 5 });
+    expect(holes()).toEqual({ order: ['used', 'next', 'left'], used: 2, next: 3, left: 5 });
   });
 
   it('never rings more passes than are left', () => {
@@ -60,8 +60,8 @@ describe('PunchHoles', () => {
   });
 
   it('copes with numbers that do not add up', () => {
-    render(<PunchHoles total={5} left={9} lost={4} />);
-    expect(holes()).toMatchObject({ used: 0, lost: 0, left: 5 });
+    render(<PunchHoles total={5} left={9} />);
+    expect(holes()).toMatchObject({ used: 0, left: 5 });
   });
 });
 
@@ -73,6 +73,12 @@ describe('Ticket', () => {
     const ticket = container.querySelector<HTMLElement>('.ticket.gymc')!;
     expect(ticket.style.getPropertyValue('--gym-l')).toBe('#C2410C');
     expect(ticket.style.getPropertyValue('--gym-d')).toBe('#F0703A');
+  });
+
+  it('says just "0 left", with no holes, when nothing is valid', () => {
+    const { container } = render(<Ticket color={GYM_COLORS[1]} name="Cliff Lab" total={0} left={0} />);
+    expect(container.querySelector('.ticket-count')!.textContent).toBe('0 left');
+    expect(container.querySelector('.hole')).toBeNull();
   });
 });
 
@@ -102,9 +108,9 @@ describe('punch cards in the app', () => {
     });
   const ticketFor = (name: string) => screen.getByText(name, { selector: '.ticket-name' }).closest<HTMLElement>('.ticket')!;
 
-  it('Home shows used, expired and remaining passes as holes, and keeps the wording', async () => {
-    // One batch that has since expired with passes still in it, and one that has not.
-    // Which batch each use drew from is the ledger's business; the holes must match the text.
+  it('Home counts only the purchases still valid: an expired one is a note, not part of the total', async () => {
+    // One batch that has since expired with a pass still in it (the uses drew
+    // from it first, as it expired soonest), and one that has not been touched.
     await buy('Ana', 6, addDays(today, -10));
     await buy('Ana', 10);
     await use('Ana', 2);
@@ -112,13 +118,42 @@ describe('punch cards in the app', () => {
     group.open('');
     await screen.findByRole('heading', { name: 'My passes' });
     const ticket = ticketFor('Boulder Hall');
-    const text = ticket.querySelector('.ticket-count')!.textContent!;
-    const [, left, total] = /^(\d+) of (\d+) left$/.exec(text)!.map(Number);
-    expect(total).toBe(16);
-    const lost = Number(/(\d+) expired unused/.exec(ticket.textContent!)![1]);
-    expect(holes(ticket)).toEqual({ order: ['used', 'lost', 'left'], used: 16 - left - lost, lost, next: 0, left });
-    expect(lost).toBeGreaterThan(0);
+    expect(ticket.querySelector('.ticket-count')!.textContent).toBe('10 of 10 left');
+    expect(ticket).toHaveTextContent('1 expired unused');
+    expect(holes(ticket)).toEqual({ order: ['left'], used: 0, next: 0, left: 10 });
     expect(ticket.style.getPropertyValue('--gym-l')).toBe(GYM_COLORS[0].light);
+  });
+
+  it('Home leaves a used-up purchase out of the total', async () => {
+    await buy('Ana', 5);
+    await use('Ana', 5);
+    await buy('Ana', 10, null, addDays(today, -40));
+    group.open('');
+    await screen.findByRole('heading', { name: 'My passes' });
+    const ticket = ticketFor('Boulder Hall');
+    expect(ticket.querySelector('.ticket-count')!.textContent).toBe('10 of 10 left');
+    expect(holes(ticket)).toEqual({ order: ['left'], used: 0, next: 0, left: 10 });
+  });
+
+  it('Home shows the used holes of the purchase in use', async () => {
+    await buy('Ana', 10);
+    await use('Ana', 3);
+    group.open('');
+    await screen.findByRole('heading', { name: 'My passes' });
+    const ticket = ticketFor('Boulder Hall');
+    expect(ticket.querySelector('.ticket-count')!.textContent).toBe('7 of 10 left');
+    expect(holes(ticket)).toEqual({ order: ['used', 'left'], used: 3, next: 0, left: 7 });
+  });
+
+  it('Home says "0 left" for a gym whose purchases are all used up', async () => {
+    const user = userEvent.setup();
+    await buy('Ana', 5);
+    await use('Ana', 5);
+    group.open('');
+    await user.click(await screen.findByRole('button', { name: /Show \d+ gyms? with no passes/ }));
+    const ticket = ticketFor('Boulder Hall');
+    expect(ticket.querySelector('.ticket-count')!.textContent).toBe('0 left');
+    expect(ticket.querySelector('.hole')).toBeNull();
   });
 
   it('Group overview draws one ticket per gym with everyone’s passes together', async () => {

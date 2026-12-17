@@ -112,10 +112,10 @@ describe('balances', () => {
       }),
       TODAY,
     );
-    expect(balanceFor(ledger, ANA, G1)).toMatchObject({ remaining: 7, purchasedTotal: 10 });
+    expect(balanceFor(ledger, ANA, G1)).toMatchObject({ remaining: 7, purchasedTotal: 10, validTotal: 10 });
     expect(balanceFor(ledger, ANA, G2)).toMatchObject({ remaining: 5, purchasedTotal: 5 });
     expect(balanceFor(ledger, BEN, G1)).toMatchObject({ remaining: 7, purchasedTotal: 8 });
-    expect(balanceFor(ledger, BEN, G2)).toMatchObject({ remaining: 0, purchasedTotal: 0 });
+    expect(balanceFor(ledger, BEN, G2)).toMatchObject({ remaining: 0, purchasedTotal: 0, validTotal: 0 });
   });
 
   it('sums several purchases by the same owner', () => {
@@ -127,6 +127,50 @@ describe('balances', () => {
       TODAY,
     );
     expect(balanceFor(ledger, ANA, G1)).toMatchObject({ remaining: 9, purchasedTotal: 16 });
+  });
+
+  it('counts only the purchases that still hold usable passes in the valid total', () => {
+    const bought = [
+      purchase({ id: 'p1', pass_count: 6 }),
+      purchase({ id: 'p2', pass_count: 10, purchased_on: '2030-01-20' }),
+      purchase({ id: 'p3', pass_count: 4, purchased_on: '2030-03-01' }),
+    ];
+    const spent = use({ id: 'u1', used_on: '2030-04-01' });
+    const after = (passes: number) => balanceFor(computeLedger(rows({ purchases: bought, uses: passes ? [{ ...spent, pass_count: passes }] : [] }), TODAY), ANA, G1);
+    // Nothing used: all three count.
+    expect(after(0)).toMatchObject({ remaining: 20, validTotal: 20, purchasedTotal: 20 });
+    // The oldest is part used: it still counts in full.
+    expect(after(5)).toMatchObject({ remaining: 15, validTotal: 20 });
+    // The oldest is used up exactly: it drops out.
+    expect(after(6)).toMatchObject({ remaining: 14, validTotal: 14 });
+    // Two used up and the third started.
+    expect(after(17)).toMatchObject({ remaining: 3, validTotal: 4 });
+    // Everything used: nothing is valid.
+    expect(after(20)).toMatchObject({ remaining: 0, validTotal: 0, purchasedTotal: 20 });
+  });
+
+  it('leaves an expired purchase out of the valid total, used or not', () => {
+    const ledger = computeLedger(
+      rows({
+        purchases: [purchase({ id: 'old', pass_count: 6, expires_on: '2030-05-31' }), purchase({ id: 'new', pass_count: 10, purchased_on: '2030-03-01', expires_on: '2030-12-31' })],
+        uses: [use({ id: 'u1', pass_count: 4 }), use({ id: 'u2', used_on: '2030-06-10', pass_count: 3 })],
+      }),
+      TODAY,
+    );
+    expect(balanceFor(ledger, ANA, G1)).toMatchObject({ remaining: 7, validTotal: 10, purchasedTotal: 16, lost: 2 });
+  });
+
+  it('keeps each owner and gym’s valid total apart', () => {
+    const ledger = computeLedger(
+      rows({
+        purchases: [purchase({ id: 'p1', pass_count: 5 }), purchase({ id: 'p2', pass_count: 8, owner_id: BEN }), purchase({ id: 'p3', pass_count: 3, gym_id: G2 })],
+        uses: [use({ id: 'u1', pass_count: 5 })],
+      }),
+      TODAY,
+    );
+    expect(balanceFor(ledger, ANA, G1)).toMatchObject({ remaining: 0, validTotal: 0 });
+    expect(balanceFor(ledger, BEN, G1)).toMatchObject({ remaining: 8, validTotal: 8 });
+    expect(balanceFor(ledger, ANA, G2)).toMatchObject({ remaining: 3, validTotal: 3 });
   });
 
   it('counts a purchase and a use made on the same day, whatever order they were entered', () => {
@@ -266,7 +310,7 @@ describe('expiry', () => {
       }),
       TODAY,
     );
-    expect(balanceFor(ledger, ANA, G1)).toMatchObject({ remaining: 0, lost: 6, purchasedTotal: 10, nextExpiry: null });
+    expect(balanceFor(ledger, ANA, G1)).toMatchObject({ remaining: 0, lost: 6, purchasedTotal: 10, validTotal: 0, nextExpiry: null });
     expect(ledger.batches[0].expired).toBe(true);
     expect(ledger.debts).toEqual([]);
   });

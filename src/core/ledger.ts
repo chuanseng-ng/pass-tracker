@@ -177,6 +177,12 @@ export interface Balance {
   remaining: number;
   /** Every pass this owner ever bought at this gym. */
   purchasedTotal: number;
+  /**
+   * The size of what is valid now: passes bought in the batches that still
+   * hold usable passes. Batches that are used up or have expired are left out,
+   * so `remaining` is always out of this number.
+   */
+  validTotal: number;
   /** Passes that were left in a batch when it expired. Nobody is charged. */
   lost: number;
   /** Soonest expiry among batches that still hold usable passes, if any has a date. */
@@ -554,6 +560,7 @@ export function computeLedger(
       gymId: first.gym_id,
       remaining: 0,
       purchasedTotal: 0,
+      validTotal: 0,
       lost: 0,
       nextExpiry: null,
     };
@@ -565,6 +572,7 @@ export function computeLedger(
         continue;
       }
       balance.remaining += batch.remaining;
+      if (batch.remaining > 0) balance.validTotal += p.pass_count;
       if (batch.remaining > 0 && p.expires_on !== null) {
         if (balance.nextExpiry === null || p.expires_on < balance.nextExpiry) balance.nextExpiry = p.expires_on;
         const daysLeft = daysBetween(today, p.expires_on);
@@ -643,6 +651,7 @@ export function balanceFor(ledger: Ledger, ownerId: string, gymId: string): Bala
       gymId,
       remaining: 0,
       purchasedTotal: 0,
+      validTotal: 0,
       lost: 0,
       nextExpiry: null,
     }

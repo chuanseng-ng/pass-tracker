@@ -29,9 +29,11 @@ This README is for developers. **People using the app should read the
 
 ## What it does
 
-- **Punch-card passes.** Every batch of passes is a ticket with one hole per
-  pass: empty holes are used, solid ones are left. Home shows your own; Group
-  overview shows everyone's.
+- **Punch-card passes.** Each gym's balance is a ticket with one hole per
+  pass in the purchases still valid: empty holes are used, solid ones are
+  left. A purchase that is used up or has expired drops out of the total, so
+  "7 of 10 left" is always out of what is usable now. Home shows your own;
+  Group overview shows everyone's.
 - **Logging a use.** Pick the gym, outlet, whose pass and who climbed. Who
   climbed can be another member (who then owes the owner) or someone outside
   the group (who owes nothing). An optional comment records things like

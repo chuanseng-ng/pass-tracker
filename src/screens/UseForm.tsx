@@ -275,7 +275,7 @@ export function UseForm() {
                       <span className="sub">{balance.remaining} left</span>
                     </span>
                     <span className="ticket-holes">
-                      <PunchHoles total={balance.purchasedTotal} left={balance.remaining} lost={balance.lost} next={count} />
+                      <PunchHoles total={balance.validTotal} left={balance.remaining} next={count} />
                     </span>
                   </button>
                 ) : (
