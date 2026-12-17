@@ -102,8 +102,8 @@ describe('Plan: the month calendar', () => {
 
     const first = day('Tuesday 1 December, climbed at Boulder Hall and Cliff Lab');
     expect(dotsIn(first)).toBe(2);
-    // An outside climber counts as a day climbed.
-    expect(dotsIn(day('Wednesday 2 December, climbed at Cliff Lab'))).toBe(1);
+    // Someone outside the group climbing is not shown on Plan.
+    expect(dotsIn(day('Wednesday 2 December, no climbing logged'))).toBe(0);
     expect(dotsIn(day('Friday 4 December, no climbing logged'))).toBe(0);
     // The dots are decoration: the name carries the meaning.
     expect(first.querySelector('.cal-dots')).toHaveAttribute('aria-hidden', 'true');
@@ -210,7 +210,7 @@ describe('Plan: the selected day', () => {
   it('shows a card per gym and outlet with who climbed, and opens a single use for editing', async () => {
     const user = userEvent.setup();
     const use = await climb('2026-12-01', 'Boulder Hall', 'Ben', 4, 'East');
-    await climb('2026-12-01', 'Cliff Lab', null, 2);
+    await climb('2026-12-01', 'Cliff Lab', 'Cho', 2);
     await openPlan();
     expect(screen.getByText('No climbing logged on this day.')).toBeInTheDocument();
 
@@ -226,7 +226,7 @@ describe('Plan: the selected day', () => {
     expect(hall.style.getPropertyValue('--gym-l')).toBe('#2F6FDE');
 
     const lab = screen.getByRole('link', { name: /Cliff Lab/ });
-    expect(lab).toHaveTextContent('Someone outside the group · 2 passes used');
+    expect(lab).toHaveTextContent('Cho · 2 passes used');
 
     await user.click(hall);
     expect(await screen.findByRole('heading', { name: 'Edit use' })).toBeInTheDocument();
@@ -486,40 +486,40 @@ describe('Plan: the People chips', () => {
     expect(gridRows()).toEqual([['Cliff Lab · Quay3 Dec · today', YES]]);
   });
 
-  it('adds "Outside the group" only when someone outside the group has climbed', async () => {
+  it('has no chip for someone outside the group, and shows none of their climbing', async () => {
     const user = userEvent.setup();
-    await climb('2026-12-01', 'Boulder Hall', 'Ana');
-    await openPlan();
-    expect(chips()).toEqual(['Ana', 'Ben', 'Cho']);
-    cleanup();
-
-    await climb('2026-12-02', 'Cliff Lab', null, 2);
-    await climb('2026-12-02', 'Cliff Lab', null);
-    await openPlan();
-    expect(chips()).toEqual(['Ana', 'Ben', 'Cho', 'Outside the group']);
-    // The chip narrows the calendar and cards, but "Last climbed" is members only:
-    // no column for them, and no row for a place only they have climbed at.
-    expect(dotsIn(day('Wednesday 2 December, climbed at Cliff Lab'))).toBe(1);
-    expect(gridColumns()).toEqual(['Place', 'Ana', 'Ben', 'Cho']);
-    expect(gridRows()).toEqual([['Boulder Hall1 Dec · 2 days ago', YES, NO, NO]]);
-
-    await user.click(chip('Outside the group'));
-    expect(day('Wednesday 2 December, no climbing logged')).toBeInTheDocument();
-    expect(gridRows()).toEqual([['Boulder Hall1 Dec · 2 days ago', YES, NO, NO]]);
-    for (const name of ['Ana', 'Ben', 'Cho', 'Outside the group']) await user.click(chip(name));
-    // Only the outside climber on: their day still shows, and there is no grid.
-    expect(dotsIn(day('Wednesday 2 December, climbed at Cliff Lab'))).toBe(1);
-    expect(screen.queryByRole('table', { name: 'Last climbed' })).not.toBeInTheDocument();
-  });
-
-  it('does not let an outside climber set a place’s latest day in "Last climbed"', async () => {
     await climb('2026-11-17', 'Boulder Hall', 'Ana');
     await climb('2026-11-17', 'Boulder Hall', null);
-    await climb('2026-12-01', 'Boulder Hall', null);
+    await climb('2026-12-01', 'Boulder Hall', null, 3);
+    await climb('2026-12-02', 'Cliff Lab', null, 2);
     await openPlan();
-    expect(chips()).toEqual(['Ana', 'Ben', 'Cho', 'Outside the group']);
+
+    expect(chips()).toEqual(['Ana', 'Ben', 'Cho']);
+    expect(screen.queryByRole('button', { name: /Outside/ })).not.toBeInTheDocument();
+    // No dot or card for their days, with everyone on or with some switched off.
+    expect(day('Tuesday 1 December, no climbing logged')).toBeInTheDocument();
+    expect(day('Wednesday 2 December, no climbing logged')).toBeInTheDocument();
+    await user.click(day('Wednesday 2 December, no climbing logged'));
+    expect(screen.getByText('No climbing logged on this day.')).toBeInTheDocument();
+    expect(screen.queryByText(/outside the group/i)).not.toBeInTheDocument();
+    // "Last climbed" has no column for them, and their later days do not set a place's date.
     expect(gridColumns()).toEqual(['Place', 'Ana', 'Ben', 'Cho']);
     expect(gridRows()).toEqual([['Boulder Hall17 Nov · 16 days ago', YES, NO, NO]]);
+
+    await user.click(chip('Ben'));
+    expect(day('Wednesday 2 December, no climbing logged')).toBeInTheDocument();
+    expect(gridRows()).toEqual([['Boulder Hall17 Nov · 16 days ago', YES, NO]]);
+  });
+
+  it('lists only the members on a card they share with someone outside the group', async () => {
+    const user = userEvent.setup();
+    await climb('2026-12-01', 'Boulder Hall', 'Ben', 1);
+    await climb('2026-12-01', 'Boulder Hall', null, 2);
+    await openPlan();
+    await user.click(day('Tuesday 1 December, climbed at Boulder Hall'));
+    const hall = screen.getByRole('link', { name: /Boulder Hall/ });
+    expect(hall).toHaveTextContent('Ben · 1 pass used');
+    expect(hall).not.toHaveTextContent(/outside the group/i);
   });
 
   it('keeps a former member who climbed or answered a session, and leaves out one who did neither', async () => {

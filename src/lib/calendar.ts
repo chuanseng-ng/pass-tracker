@@ -354,6 +354,10 @@ function bySessionTime(a: PlanSession, b: PlanSession): number {
  * cards list only the selected climbers. A session's status always comes from
  * everyone's uses, so filtering never turns a climbed session into "not
  * logged".
+ *
+ * `membersOnly` leaves out climbing by someone outside the group: it is on no
+ * card and makes no day of its own, though it still counts for a session's
+ * status.
  */
 export function buildPlan(input: {
   uses: readonly CalendarUse[];
@@ -362,8 +366,11 @@ export function buildPlan(input: {
   today: ISODate;
   /** The climbers to keep; leave out for everyone. */
   selected?: ReadonlySet<string>;
+  /** True to show only the group's own members' climbing. */
+  membersOnly?: boolean;
 }): Map<ISODate, PlanDay> {
-  const { uses, sessions, attendees, today, selected } = input;
+  const { uses, sessions, attendees, today, selected, membersOnly } = input;
+  const visible = (list: readonly CalendarUse[]) => usesClimbedBy(membersOnly ? list.filter((u) => u.used_by_id !== null) : list, selected);
   const assigned = sessionOfUses(uses, sessions);
   const ordered = inLoggedOrder(uses);
   const days = new Map<ISODate, PlanDay>();
@@ -388,7 +395,7 @@ export function buildPlan(input: {
           : past
             ? 'not-logged'
             : 'planned';
-    const shown = usesClimbedBy(own, selected);
+    const shown = visible(own);
     if (selected && shown.length === 0 && ![...going, ...interested].some((id) => selected.has(id))) continue;
     const climbers: Climber[] = [];
     for (const use of shown) {
@@ -407,7 +414,7 @@ export function buildPlan(input: {
     });
   }
 
-  const loose = usesClimbedBy(uses.filter((u) => !assigned.has(u.id)), selected);
+  const loose = visible(uses.filter((u) => !assigned.has(u.id)));
   for (const [date, climbs] of climbsByDay(loose)) dayOf(date).climbs = climbs;
   for (const day of days.values()) day.sessions.sort(bySessionTime);
   return days;

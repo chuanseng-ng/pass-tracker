@@ -48,10 +48,10 @@ This README is for developers. **People using the app should read the
   chosen day's sessions and entries, what is coming up, and a "Last climbed"
   grid of who was at each place's latest climb: a row per gym and outlet with
   its latest date ("BM · Bugis", "17 Nov · 16 days ago"), a column per person,
-  and a tick for everyone who climbed there that day (members only; someone
-  outside the group is left out of the grid). The People chips at the top
-  switch each member on or off (all on to begin with) and narrow the whole
-  tab to the people left on.
+  and a tick for everyone who climbed there that day. The People chips at the
+  top switch each member on or off (all on to begin with) and narrow the
+  whole tab to the people left on. Plan shows members' climbing only: a use
+  by someone outside the group is in History but not here.
 - **Planned sessions.** Anyone can plan a session: a day, a start time, an
   optional end time (or just the day), a gym and outlet, and a note. Others
   answer Going, Interested or Can't go. Several sessions a day are allowed,
@@ -544,7 +544,8 @@ VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=local-dev npm ru
   and that no time zone shifts a day (`src/lib/calendar.test.ts`);
 - the Plan screen: dots and day names, month navigation, keyboard use,
   selecting a day, the People chips (all on by default, switching people
-  off, "All", nobody selected, the outside-the-group chip, former members),
+  off, "All", nobody selected, no chip or climbing for someone outside the
+  group, former members),
   the "Last climbed" grid and its table structure, the empty state and the
   fifth tab (`src/screens/Plan.test.tsx`);
 - time zones: a date and wall-clock time in a zone as a moment and back,

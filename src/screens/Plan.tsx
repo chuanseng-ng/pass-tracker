@@ -6,7 +6,6 @@ import { gymStyle } from '../components/PunchCard';
 import { SessionTime, StatusStamp, sessionColor } from '../components/SessionParts';
 import { Screen, Stamp } from '../components/ui';
 import {
-  OUTSIDE,
   attendanceCount,
   attendanceSummary,
   buildPlan,
@@ -49,12 +48,12 @@ export function Plan() {
   const grid = useRef<HTMLDivElement>(null);
   const focusNext = useRef<string | null>(null);
 
-  // A chip per active member, per former member who climbed or answered a
-  // session, and one for people outside the group when any use was theirs.
+  // A chip per active member and per former member who climbed or answered a
+  // session. Plan is about the group's own members: climbing by someone
+  // outside the group has no chip and is not shown here.
   const people = useMemo(() => {
     const seen = new Set<string | null>([...data.uses.map((u) => u.used_by_id), ...data.session_attendees.map((a) => a.member_id)]);
-    const chips = data.members.filter((m) => m.active || seen.has(m.id)).map((m) => ({ key: m.id, name: m.name }));
-    return seen.has(null) ? [...chips, { key: OUTSIDE, name: 'Outside the group' }] : chips;
+    return data.members.filter((m) => m.active || seen.has(m.id)).map((m) => ({ key: m.id, name: m.name }));
   }, [data.members, data.uses, data.session_attendees]);
   const on = useMemo(() => people.filter((p) => !off.has(p.key)), [people, off]);
   const everyone = on.length === people.length;
@@ -68,12 +67,12 @@ export function Plan() {
         today,
         // Everyone on is no filter at all, so a session nobody has answered still shows.
         selected: everyone ? undefined : new Set(on.map((p) => p.key)),
+        membersOnly: true,
       }),
     [data.uses, data.sessions, data.session_attendees, today, everyone, on],
   );
-  // "Last climbed" is about the group's own members: someone outside the
-  // group has no column, and their climbing does not set a place's latest day.
-  const columns = useMemo(() => on.filter((p) => p.key !== OUTSIDE), [on]);
+  // Only members have a column, so someone outside the group never sets a place's latest day.
+  const columns = on;
   const visits = useMemo(() => visitGrid(data.uses, columns.map((p) => p.key), today), [data.uses, columns, today]);
   const upcoming = useMemo(() => upcomingSessions(plan, today), [plan, today]);
   const weeks = useMemo(() => monthGrid(month), [month]);

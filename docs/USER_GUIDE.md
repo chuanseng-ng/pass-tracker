@@ -293,8 +293,8 @@ day wherever they are.
 
 Climbing that was not part of a session shows as one card per gym and outlet,
 marked **CLIMBED**, with who climbed and how many passes they used. Any logged
-use counts, including one by someone outside the group; buying passes does
-not. Tap a card to open that entry and correct it. If the card covers more
+use by a member counts; buying passes does not. Climbing logged for someone
+outside the group is not shown on Plan (it is still in History). Tap a card to open that entry and correct it. If the card covers more
 than one entry it opens History instead.
 
 ### Choosing people
@@ -308,9 +308,8 @@ planned and climbed.
 - **All** appears as soon as someone is off, and switches everyone back on.
 - With nobody on, Plan asks you to pick at least one person and the calendar
   is empty.
-- **Outside the group** appears as a chip only if a use was logged for someone
-  outside the group. A former member keeps a chip if they climbed or answered
-  a session.
+- A former member keeps a chip if they climbed or answered a session. There
+  is no chip for someone outside the group: Plan shows members' climbing only.
 
 The chips narrow the whole tab: the dots and rings, the chosen day's cards,
 Next up and the Last climbed grid. You see the sessions that any of the chosen
@@ -337,8 +336,7 @@ on show.
   place is first.
 - There is **a column for each chosen person**. A long name is shortened in
   the heading.
-- **Outside the group is left out** of this grid, even when its chip is on:
-  it has no column, and climbing by someone outside the group does not count
+- Climbing by someone outside the group has no column and does not count
   towards a place's latest date.
 - **A tick (✓)** means that person climbed there on the date shown under the
   place name, so each row shows who was at the latest climb. A blank means

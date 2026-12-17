@@ -300,6 +300,44 @@ describe('buildPlan: the people filter', () => {
   });
 });
 
+describe('buildPlan: members only', () => {
+  const membersOnly = (sessions: Session[], uses: CalendarUse[], attendees: SessionAttendee[] = [], who?: string[]) =>
+    buildPlan({ sessions, uses, attendees, today: TODAY, membersOnly: true, selected: who && new Set(who) });
+
+  it('leaves out a climb by someone outside the group, and the day if that was all', () => {
+    const uses = [use('u1', '2026-12-01', HALL, null), use('u2', '2026-12-01', HALL, ANA), use('u3', '2026-12-02', LAB, null, { pass_count: 2 })];
+    const days = membersOnly([], uses);
+    expect([...days.keys()]).toEqual(['2026-12-01']);
+    expect(days.get('2026-12-01')!.climbs.map((c) => [c.gymId, c.climbers.map((p) => p.memberId)])).toEqual([[HALL, [ANA]]]);
+    // Without the option they are all there, as on the session screen.
+    expect([...plan([], uses).keys()].sort()).toEqual(['2026-12-01', '2026-12-02']);
+  });
+
+  it('keeps a session only they climbed at as climbed, with nobody listed', () => {
+    const sessions = [session('s1', '2026-12-01')];
+    const uses = [use('u1', '2026-12-01', HALL, null, { session_id: 's1' })];
+    const [entry] = membersOnly(sessions, uses, [answer('s1', ANA)]).get('2026-12-01')!.sessions;
+    expect(entry.status).toBe('climbed');
+    expect(entry.climbers).toEqual([]);
+    expect(entry.useIds).toEqual([]);
+  });
+
+  it('lists only the members on a session they shared', () => {
+    const sessions = [session('s1', '2026-12-01')];
+    const uses = [use('u1', '2026-12-01', HALL, null, { session_id: 's1', pass_count: 2 }), use('u2', '2026-12-01', HALL, BEN, { session_id: 's1' })];
+    const [entry] = membersOnly(sessions, uses).get('2026-12-01')!.sessions;
+    expect(entry.climbers).toEqual([{ memberId: BEN, passes: 1 }]);
+    expect(entry.useIds).toEqual(['u2']);
+  });
+
+  it('works with the people filter, and ignores OUTSIDE in a selection', () => {
+    const uses = [use('u1', '2026-12-01', HALL, null), use('u2', '2026-12-01', LAB, ANA), use('u3', '2026-12-02', LAB, BEN)];
+    expect([...membersOnly([], uses, [], [ANA]).keys()]).toEqual(['2026-12-01']);
+    expect(membersOnly([], uses, [], [ANA]).get('2026-12-01')!.climbs.map((c) => c.gymId)).toEqual([LAB]);
+    expect(membersOnly([], uses, [], [OUTSIDE]).size).toBe(0);
+  });
+});
+
 describe('dayMarks: dots and rings under a day', () => {
   const marksOf = (sessions: Session[], uses: CalendarUse[] = [], attendees: SessionAttendee[] = [], date = '2026-12-05') =>
     dayMarks(plan(sessions, uses, attendees).get(date)).map((m) => [m.kind, m.gymId]);
