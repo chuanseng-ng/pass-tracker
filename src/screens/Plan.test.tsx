@@ -497,19 +497,29 @@ describe('Plan: the People chips', () => {
     await climb('2026-12-02', 'Cliff Lab', null);
     await openPlan();
     expect(chips()).toEqual(['Ana', 'Ben', 'Cho', 'Outside the group']);
-    const outside = within(grid()).getByRole('columnheader', { name: 'Outside the group' });
-    expect(outside.querySelector('[aria-hidden="true"]')).toHaveTextContent('Outside');
-    expect(gridRows()).toEqual([
-      ['Cliff Lab2 Dec · yesterday', NO, NO, NO, YES],
-      ['Boulder Hall1 Dec · 2 days ago', YES, NO, NO, NO],
-    ]);
+    // The chip narrows the calendar and cards, but "Last climbed" is members only:
+    // no column for them, and no row for a place only they have climbed at.
+    expect(dotsIn(day('Wednesday 2 December, climbed at Cliff Lab'))).toBe(1);
+    expect(gridColumns()).toEqual(['Place', 'Ana', 'Ben', 'Cho']);
+    expect(gridRows()).toEqual([['Boulder Hall1 Dec · 2 days ago', YES, NO, NO]]);
 
     await user.click(chip('Outside the group'));
     expect(day('Wednesday 2 December, no climbing logged')).toBeInTheDocument();
     expect(gridRows()).toEqual([['Boulder Hall1 Dec · 2 days ago', YES, NO, NO]]);
     for (const name of ['Ana', 'Ben', 'Cho', 'Outside the group']) await user.click(chip(name));
+    // Only the outside climber on: their day still shows, and there is no grid.
     expect(dotsIn(day('Wednesday 2 December, climbed at Cliff Lab'))).toBe(1);
-    expect(gridRows()).toEqual([['Cliff Lab2 Dec · yesterday', YES]]);
+    expect(screen.queryByRole('table', { name: 'Last climbed' })).not.toBeInTheDocument();
+  });
+
+  it('does not let an outside climber set a place’s latest day in "Last climbed"', async () => {
+    await climb('2026-11-17', 'Boulder Hall', 'Ana');
+    await climb('2026-11-17', 'Boulder Hall', null);
+    await climb('2026-12-01', 'Boulder Hall', null);
+    await openPlan();
+    expect(chips()).toEqual(['Ana', 'Ben', 'Cho', 'Outside the group']);
+    expect(gridColumns()).toEqual(['Place', 'Ana', 'Ben', 'Cho']);
+    expect(gridRows()).toEqual([['Boulder Hall17 Nov · 16 days ago', YES, NO, NO]]);
   });
 
   it('keeps a former member who climbed or answered a session, and leaves out one who did neither', async () => {

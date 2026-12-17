@@ -48,8 +48,10 @@ This README is for developers. **People using the app should read the
   chosen day's sessions and entries, what is coming up, and a "Last climbed"
   grid of who was at each place's latest climb: a row per gym and outlet with
   its latest date ("BM · Bugis", "17 Nov · 16 days ago"), a column per person,
-  and a tick for everyone who climbed there that day. The People chips at the top switch each member on or off (all on
-  to begin with) and narrow the whole tab to the people left on.
+  and a tick for everyone who climbed there that day (members only; someone
+  outside the group is left out of the grid). The People chips at the top
+  switch each member on or off (all on to begin with) and narrow the whole
+  tab to the people left on.
 - **Planned sessions.** Anyone can plan a session: a day, a start time, an
   optional end time (or just the day), a gym and outlet, and a note. Others
   answer Going, Interested or Can't go. Several sessions a day are allowed,

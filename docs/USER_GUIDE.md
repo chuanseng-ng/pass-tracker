@@ -337,6 +337,9 @@ on show.
   place is first.
 - There is **a column for each chosen person**. A long name is shortened in
   the heading.
+- **Outside the group is left out** of this grid, even when its chip is on:
+  it has no column, and climbing by someone outside the group does not count
+  towards a place's latest date.
 - **A tick (✓)** means that person climbed there on the date shown under the
   place name, so each row shows who was at the latest climb. A blank means
   they were not there that day, even if they climbed there before.

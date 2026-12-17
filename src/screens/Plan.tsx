@@ -71,7 +71,10 @@ export function Plan() {
       }),
     [data.uses, data.sessions, data.session_attendees, today, everyone, on],
   );
-  const visits = useMemo(() => visitGrid(data.uses, on.map((p) => p.key), today), [data.uses, on, today]);
+  // "Last climbed" is about the group's own members: someone outside the
+  // group has no column, and their climbing does not set a place's latest day.
+  const columns = useMemo(() => on.filter((p) => p.key !== OUTSIDE), [on]);
+  const visits = useMemo(() => visitGrid(data.uses, columns.map((p) => p.key), today), [data.uses, columns, today]);
   const upcoming = useMemo(() => upcomingSessions(plan, today), [plan, today]);
   const weeks = useMemo(() => monthGrid(month), [month]);
 
@@ -329,7 +332,7 @@ export function Plan() {
                   <th scope="col" className="visits-place">
                     Place
                   </th>
-                  {on.map((p) => (
+                  {columns.map((p) => (
                     <th key={p.key} scope="col" title={p.name}>
                       <span aria-hidden="true">{columnName(p.name)}</span>
                       <span className="visually-hidden">{p.name}</span>
@@ -350,7 +353,7 @@ export function Plan() {
                       </span>
                     </th>
                     {row.cells.map((cell, index) => (
-                      <td key={cell.climber} className={cell.there ? 'visits-there' : undefined} title={visitLabel(on[index].name, cell.there, row.date, today)}>
+                      <td key={cell.climber} className={cell.there ? 'visits-there' : undefined} title={visitLabel(columns[index].name, cell.there, row.date, today)}>
                         {cell.there && <span aria-hidden="true">✓</span>}
                         <span className="visually-hidden">{cell.there ? 'climbed' : 'not there'}</span>
                       </td>
