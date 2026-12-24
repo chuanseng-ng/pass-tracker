@@ -404,6 +404,35 @@ try {
   if ((await page.getByLabel('Date').inputValue()) !== daysAgo(2)) throw new Error('The card did not open its own use');
   done('Plan shows an earlier day with two climbers, narrows to the people switched on (two, one, nobody, then All), and opens a single use for editing');
 
+  // A visit on a pass the group does not track (a day pass, a membership):
+  // "Whose pass" is Outside the group. It records where Ana climbed, takes no
+  // pass from anyone and makes nobody owe anything.
+  await page.goto(link);
+  await page.getByRole('heading', { name: 'My passes' }).waitFor();
+  // Home lists the balances and what is owed; none of it may change.
+  const homeBefore = await page.locator('main').innerText();
+  await page.getByRole('link', { name: 'Log a use' }).click();
+  await page.getByRole('heading', { name: 'Log a use' }).waitFor();
+  await page.getByRole('radio', { name: 'Summit Yard', exact: true }).click();
+  await page.getByRole('radio', { name: 'Outside the group pass' }).click();
+  await expectText('No pass comes off anyone’s balance and nobody owes anything.');
+  if (await page.getByRole('group', { name: 'Passes' }).count()) throw new Error('An outside pass still asks for a number of passes');
+  if (await page.getByRole('radio', { name: 'Outside the group', exact: true }).count()) throw new Error('An outside pass still offers a climber outside the group');
+  await noSidewaysScroll('Log a use with an outside pass');
+  await shot('log-use-outside-pass');
+  await page.getByRole('button', { name: 'Save use' }).click();
+  await page.getByRole('heading', { name: 'My passes' }).waitFor();
+  if ((await page.locator('main').innerText()) !== homeBefore) throw new Error('An outside-pass visit changed the balances or what is owed on Home');
+  await tab('Plan').click();
+  await page.locator('.day-card', { hasText: 'Summit Yard' }).getByText('Ana · outside pass').waitFor();
+  const summit = (await gridOf()).find((row) => row[0] === 'Summit Yard');
+  if (JSON.stringify(summit) !== JSON.stringify(['Summit Yard', 'today', 'climbed', 'not there', 'not there', 'not there'])) {
+    throw new Error(`After the outside-pass visit, Summit Yard reads ${JSON.stringify(summit)}`);
+  }
+  await tab('History').click();
+  await expectText('Ana on a pass from outside the group');
+  done('Logged a visit on a pass from outside the group: no pass taken, nothing owed, and it shows on Plan, Last climbed and History');
+
   // The choice of member survives a reload (remembered on this device).
   await page.goto(link);
   await page.getByRole('button', { name: 'Viewing as Ana' }).waitFor();

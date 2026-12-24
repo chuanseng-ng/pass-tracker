@@ -486,6 +486,24 @@ describe('Plan: the People chips', () => {
     expect(gridRows()).toEqual([['Cliff Lab · Quay3 Dec · today', YES]]);
   });
 
+  it('shows a member’s visit on a pass from outside the group: a dot, a card and a tick', async () => {
+    const user = userEvent.setup();
+    await climb('2026-11-17', 'Boulder Hall', 'Ana');
+    await group.api.saveUse(group.token, {
+      gym_id: group.ids['Boulder Hall'],
+      outlet_id: null,
+      owner_id: null,
+      used_by_id: group.ids['Ben'],
+      used_on: '2026-12-01',
+      pass_count: 1,
+    });
+    await openPlan();
+
+    await user.click(day('Tuesday 1 December, climbed at Boulder Hall'));
+    expect(screen.getByRole('link', { name: /Boulder Hall/ })).toHaveTextContent('Ben · outside pass');
+    expect(gridRows()).toEqual([['Boulder Hall1 Dec · 2 days ago', NO, YES, NO]]);
+  });
+
   it('has no chip for someone outside the group, and shows none of their climbing', async () => {
     const user = userEvent.setup();
     await climb('2026-11-17', 'Boulder Hall', 'Ana');

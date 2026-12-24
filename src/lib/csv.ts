@@ -47,7 +47,7 @@ export function buildCsv(data: GroupData): string {
     rows.push({
       date: u.used_on,
       created: u.created_at,
-      cells: ['use', u.used_on, name(gym, u.gym_id), name(outlet, u.outlet_id), name(member, u.owner_id), u.used_by_id === null ? OUTSIDE_LABEL : name(member, u.used_by_id), u.pass_count, null, null, null, null, null, currencyAt(u.gym_id), u.note ?? null],
+      cells: ['use', u.used_on, name(gym, u.gym_id), name(outlet, u.outlet_id), u.owner_id === null ? OUTSIDE_LABEL : name(member, u.owner_id), u.used_by_id === null ? OUTSIDE_LABEL : name(member, u.used_by_id), u.owner_id === null ? null : u.pass_count, null, null, null, null, null, currencyAt(u.gym_id), u.note ?? null],
     });
   }
   for (const r of data.repayments) {
@@ -98,7 +98,7 @@ export function buildSessionsCsv(data: GroupData, today: string): string {
       const s = item.session;
       const atGym = s.gym_id !== null;
       const zone = atGym ? resolveZone(gym.get(s.gym_id!)?.time_zone, groupZone) : resolveZone(s.time_zone, groupZone);
-      const climbed = item.climbers.map((c) => `${c.memberId === null ? OUTSIDE_LABEL : (member.get(c.memberId) ?? '')} (${c.passes})`).join('; ');
+      const climbed = item.climbers.map((c) => `${c.memberId === null ? OUTSIDE_LABEL : (member.get(c.memberId) ?? '')} (${c.passes === 0 ? 'outside pass' : c.passes})`).join('; ');
       const passes = item.climbers.reduce((sum, c) => sum + c.passes, 0);
       rows.push([
         s.session_date,

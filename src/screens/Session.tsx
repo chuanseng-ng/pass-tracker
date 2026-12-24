@@ -4,7 +4,7 @@ import { SessionTime, StatusStamp, sessionColor } from '../components/SessionPar
 import { HeaderLink, Note, Screen, Stamp, friendlyError } from '../components/ui';
 import { balanceFor, type AttendanceStatus } from '../core/ledger';
 import { CALENDAR_FEED_ID } from '../components/CalendarFeed';
-import { buildPlan } from '../lib/calendar';
+import { buildPlan, groupPasses } from '../lib/calendar';
 import { eventFileName, googleEventLink, shareAsText, shareMessage } from '../lib/calendarLinks';
 import { buildCalendar, placeNames, type CalendarEvent } from '../lib/ical';
 import { formatLongDateYear, plural } from '../lib/dates';
@@ -242,13 +242,13 @@ export function SessionScreen() {
           <ul className="who-list">
             {entry.going.map((memberId) => {
               const logged = usesOf(memberId);
-              const passes = logged.reduce((sum, u) => sum + u.pass_count, 0);
+              const passes = logged.reduce((sum, u) => sum + groupPasses(u), 0);
               return (
                 <li key={memberId} className="who-row">
                   <span className="who-name">{memberName(memberId)}</span>
                   {logged.length > 0 ? (
                     <Link className="log-done" to={logged.length === 1 ? `${base}/use/${logged[0].id}` : `${base}/history`}>
-                      {plural(passes, 'pass')} logged
+                      {passes === 0 ? 'Visit logged' : `${plural(passes, 'pass')} logged`}
                     </Link>
                   ) : (
                     <Link className="btn btn-outline log-button" to={logLink(memberId)} aria-label={`Log use for ${memberName(memberId)}`}>
@@ -261,7 +261,7 @@ export function SessionScreen() {
             {loggedOthers.map((c) => (
               <li key={c.memberId ?? 'outside'} className="who-row">
                 <span className="who-name who-name-quiet">{c.memberId === null ? 'Someone outside the group' : memberName(c.memberId)}</span>
-                <span className="sub">{plural(c.passes, 'pass')} logged</span>
+                <span className="sub">{c.passes === 0 ? 'Visit logged' : `${plural(c.passes, 'pass')} logged`}</span>
               </li>
             ))}
           </ul>

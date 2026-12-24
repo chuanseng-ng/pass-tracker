@@ -301,6 +301,40 @@ describe('draw order', () => {
   });
 });
 
+describe('a pass from outside the group', () => {
+  const bought = [purchase({ id: 'p1', pass_count: 10 })];
+
+  it('takes no pass, is never short, and nobody owes anything', () => {
+    const ledger = computeLedger(
+      rows({
+        purchases: bought,
+        uses: [use({ id: 'day', owner_id: null, used_by_id: BEN }), use({ id: 'own', owner_id: null, used_by_id: ANA, pass_count: 3 })],
+      }),
+      TODAY,
+    );
+    expect(balanceFor(ledger, ANA, G1)).toMatchObject({ remaining: 10, validTotal: 10 });
+    expect(ledger.useResults.get('day')).toEqual({ useId: 'day', draws: [], shortfall: 0 });
+    expect(ledger.useResults.get('own')).toEqual({ useId: 'own', draws: [], shortfall: 0 });
+    expect(ledger.shortfalls).toEqual([]);
+    expect(ledger.debts).toEqual([]);
+  });
+
+  it('is not short even at a gym where nobody has passes', () => {
+    const ledger = computeLedger(rows({ purchases: [], uses: [use({ id: 'day', owner_id: null, used_by_id: BEN, gym_id: G2 })] }), TODAY);
+    expect(ledger.shortfalls).toEqual([]);
+    expect(ledger.balances).toEqual([]);
+  });
+
+  it('leaves the group passes used the same day as they were', () => {
+    const uses = [use({ id: 'u1', used_by_id: BEN, pass_count: 2 })];
+    const without = computeLedger(rows({ purchases: bought, uses }), TODAY);
+    const withVisit = computeLedger(rows({ purchases: bought, uses: [...uses, use({ id: 'day', owner_id: null, used_by_id: CHO })] }), TODAY);
+    expect(withVisit.debts).toEqual(without.debts);
+    expect(withVisit.balances).toEqual(without.balances);
+    expect(balanceFor(withVisit, ANA, G1).remaining).toBe(8);
+  });
+});
+
 describe('expiry', () => {
   it('drops expired leftovers from the balance and charges nobody', () => {
     const ledger = computeLedger(

@@ -315,7 +315,9 @@ export function createLocalAdapter(storage?: KeyValueStore): DataApi {
     // No balance check here, like the database: history may overdraw.
     async saveUse(token, input) {
       return withGroup(token, (data) => {
-        checkEntry(data, input, input.used_by_id === null ? [input.owner_id] : [input.owner_id, input.used_by_id]);
+        // Same rule as the database: a use involves the group through its pass or its climber.
+        if (input.owner_id === null && input.used_by_id === null) throw new Error('A use needs a pass owner or a climber in the group');
+        checkEntry(data, input, [input.owner_id, input.used_by_id].filter((id): id is string => id !== null));
         // Same rules as the database: trimmed, blank means none, limited length.
         const note = input.note?.trim() || null;
         if (note !== null && note.length > MAX_NOTE_LENGTH) throw new Error(`Comment is longer than ${MAX_NOTE_LENGTH} characters`);

@@ -561,6 +561,24 @@ describe('The session screen', () => {
     expect(screen.getByText('Boulder Hall passes: Ana 9 left · Ben 0 left · Cho 0 left')).toBeInTheDocument();
   });
 
+  it('counts a visit on a pass from outside the group as climbed, and says "Visit logged"', async () => {
+    const session = await plan({ session_date: '2026-12-03', by: 'Ana', going: ['Ana', 'Ben'] });
+    const visit = await group.api.saveUse(group.token, {
+      gym_id: group.ids['Boulder Hall'],
+      outlet_id: null,
+      owner_id: null,
+      used_by_id: group.ids['Ben'],
+      used_on: '2026-12-03',
+      pass_count: 1,
+      session_id: session.id,
+    });
+    await openSession(session, 'Ana');
+    const log = within(screen.getByRole('region', { name: 'Log uses' }));
+    expect(log.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['AnaLog use', 'BenVisit logged']);
+    expect(log.getByRole('link', { name: 'Visit logged' })).toHaveAttribute('href', `/g/${group.token}/use/${visit.id}`);
+    expect(screen.getByRole('region', { name: 'Where and when' }).querySelector('.stamp')).toHaveTextContent('Climbed');
+  });
+
   it('stamps a past gym session with nothing logged NOT LOGGED and says how to log it', async () => {
     const session = await plan({ session_date: '2026-12-01', by: 'Ana' });
     await openSession(session);

@@ -148,7 +148,8 @@ export interface UseInput {
   id?: string;
   gym_id: string;
   outlet_id: string | null;
-  owner_id: string;
+  /** null = a pass from outside the group: a visit only. Then `used_by_id` must be a member. */
+  owner_id: string | null;
   /** null = someone outside the group. */
   used_by_id: string | null;
   used_on: ISODate;

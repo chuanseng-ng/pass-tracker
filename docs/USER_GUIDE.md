@@ -93,7 +93,9 @@ Tap **Log a use** whenever passes are used.
 1. **Gym** and **Outlet**: where you climbed.
 2. **Whose pass**: only people who have passes at that gym are shown, with how
    many each has left. The person chosen is shown with their punch card; the
-   holes ringed in orange are the passes this use will take.
+   holes ringed in orange are the passes this use will take. The last choice,
+   **Outside the group**, is for a pass the group does not track (see
+   [A visit on your own pass](#a-visit-on-your-own-pass) below).
 3. **Who climbed**: the person who used the pass, or **Outside the group**
    (see below).
 4. **Passes**: how many (use − and +).
@@ -129,6 +131,36 @@ before the passes were bought, or after they expired.
 someone buys new ones at the counter, tap **New purchase: buy passes and use
 them now**. Fill in the purchase and save; you come back to the use form with
 the buyer already selected under *Whose pass*.
+
+### A visit on your own pass
+
+Sometimes you climb on a pass the group does not track: a day pass, a gym
+membership, a friend's pass. Log it anyway so Plan and Last climbed show
+where you have been.
+
+1. Choose the gym (and outlet).
+2. Under *Whose pass*, choose **Outside the group**. You can do this even at a
+   gym where nobody in the group has passes.
+3. Under *Who climbed*, choose the member who climbed.
+4. Check the date and save.
+
+This records the visit and nothing else: no pass comes off anyone's balance
+and nobody owes anything, so there is no number of passes to choose. The
+climber has to be a member; a visit by someone outside the group on a pass
+outside the group has nothing to do with the group and cannot be logged.
+
+Where it shows:
+
+- **Plan**: a dot on that day and a card reading "Ana · outside pass", and a
+  tick under **Last climbed**. Logged from a session's **Log use** button it
+  belongs to that session, which then reads CLIMBED, and the session's list
+  shows "Visit logged".
+- **History**: "Ana on a pass from outside the group", marked **Visit**
+  instead of a number of passes.
+- **Home, Group overview and Settle up**: nothing changes.
+
+To correct one, open it from History. You can switch it to a group pass (or a
+group pass to an outside one) there.
 
 ## Adding a purchase
 

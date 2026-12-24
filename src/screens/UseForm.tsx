@@ -9,7 +9,12 @@ import { formatDate, isISODate, plural } from '../lib/dates';
 import { formatMoney } from '../lib/money';
 import { useGroup } from '../state/GroupContext';
 
-/** "Who climbed" value for someone who is not a member; saved as used_by_id = null. */
+/**
+ * The form's value for "not in the group", saved as null. Under "Who climbed"
+ * it is someone who is not a member (used_by_id); under "Whose pass" it is a
+ * pass the group does not track (owner_id), which records the visit only.
+ * Never both at once.
+ */
 export const OUTSIDE = 'outside';
 
 /** One-tap starting points for the comment; each can be edited after tapping. */
@@ -85,6 +90,7 @@ export function UseForm() {
   const holders = (gymId: string) => data.members.filter((m) => remaining(m.id, gymId) > 0);
   /** Keep the wanted owner if they hold passes here; otherwise fall back to the viewer, or nobody. */
   const ownerFor = (gymId: string, wanted: string | null | undefined): string => {
+    if (wanted === OUTSIDE) return OUTSIDE;
     const ids = holders(gymId).map((m) => m.id);
     if (wanted && ids.includes(wanted)) return wanted;
     return viewer && ids.includes(viewer.id) ? viewer.id : '';
@@ -100,7 +106,7 @@ export function UseForm() {
       return {
         gymId: editing.gym_id,
         outletId: editing.outlet_id,
-        ownerId: editing.owner_id,
+        ownerId: editing.owner_id ?? OUTSIDE,
         climberId: editing.used_by_id ?? OUTSIDE,
         count: editing.pass_count,
         date: editing.used_on,
@@ -113,11 +119,14 @@ export function UseForm() {
       : undefined;
     const anyGymWithPasses = data.gyms.find((g) => viewer && remaining(viewer.id, g.id) > 0) ?? data.gyms.find((g) => holders(g.id).length > 0);
     const gymId = params.get('gym') ?? last?.gym_id ?? anyGymWithPasses?.id ?? data.gyms[0]?.id ?? '';
+    const climberId = params.get('climber') ?? viewer?.id ?? '';
+    // A link cannot ask for an outside pass and an outside climber together.
+    const wantedOwner = params.get('owner') === OUTSIDE && climberId === OUTSIDE ? null : (params.get('owner') ?? last?.owner_id);
     return {
       gymId,
       outletId: outletFor(gymId, params.get('outlet') ?? (last?.gym_id === gymId ? last.outlet_id : null)),
-      ownerId: ownerFor(gymId, params.get('owner') ?? last?.owner_id),
-      climberId: params.get('climber') ?? viewer?.id ?? '',
+      ownerId: ownerFor(gymId, wantedOwner),
+      climberId,
       count: Math.max(1, Number(params.get('count')) || 1),
       date: params.get('date') ?? today,
       comment: '',
@@ -149,38 +158,46 @@ export function UseForm() {
   const { gymId, outletId, ownerId, climberId, count, date, comment } = form;
   const outside = climberId === OUTSIDE;
   const usedById = outside ? null : climberId;
+  /** A pass from outside the group: the visit is recorded and nothing else changes. */
+  const ownPass = ownerId === OUTSIDE;
   const owners = holders(gymId);
   const withoutPasses = activeMembers.filter((m) => !owners.some((o) => o.id === m.id));
   const climbers = data.members.filter((m) => m.active || m.id === climberId);
   const dateOk = isISODate(date);
   const ready = Boolean(gymId && ownerId && climberId && dateOk);
-  const preview = ready
+  const preview = ready && !ownPass
     ? previewUse(data, { id: editing?.id, gym_id: gymId, owner_id: ownerId, used_by_id: usedById, used_on: date, pass_count: count }, today)
     : null;
-  const note =
-    preview &&
-    describeUse(preview, {
+  const note = ownPass
+    ? ready
+      ? {
+          tone: 'info' as const,
+          text: `This records ${memberName(climberId)}’s visit to ${gymName(gymId)}. No pass comes off anyone’s balance and nobody owes anything.`,
+        }
+      : null
+    : preview &&
+      describeUse(preview, {
       owner: memberName(ownerId),
       climber: outside ? 'Someone outside the group' : memberName(climberId),
       gym: gymName(gymId),
       count,
       date,
-      sameMember: ownerId === climberId,
-      outside,
-    });
+        sameMember: ownerId === climberId,
+        outside,
+      });
 
   const missing = !gymId
     ? 'Choose a gym.'
     : !ownerId
       ? owners.length === 0
-        ? `Nobody has ${gymName(gymId)} passes right now. Add a purchase first.`
+        ? `Nobody has ${gymName(gymId)} passes right now. Add a purchase first, or choose Outside the group for a pass the group does not track.`
         : 'Choose whose pass was used.'
       : !climberId
         ? 'Choose who climbed.'
         : !dateOk
           ? 'Enter the date.'
           : null;
-  const canSave = ready && preview?.ok === true && !saving;
+  const canSave = ready && (ownPass || preview?.ok === true) && !saving;
 
   const purchaseLink =
     `${base}/purchase?` +
@@ -205,10 +222,11 @@ export function UseForm() {
           id: editing?.id,
           gym_id: gymId,
           outlet_id: outletId,
-          owner_id: ownerId,
+          owner_id: ownPass ? null : ownerId,
           used_by_id: usedById,
           used_on: date,
-          pass_count: count,
+          // An outside pass is one visit; it takes no passes from anyone.
+          pass_count: ownPass ? 1 : count,
           note: comment.trim() || null,
           // A use only belongs to a session at its own gym.
           session_id: session && session.gym_id === gymId ? session.id : null,
@@ -260,9 +278,8 @@ export function UseForm() {
           <div className="label" id="owner-label">
             Whose pass
           </div>
-          {owners.length === 0 && gymId ? (
-            <p className="hint">Nobody has {gymName(gymId)} passes right now.</p>
-          ) : (
+          {owners.length === 0 && gymId && <p className="hint">Nobody has {gymName(gymId)} passes right now.</p>}
+          {(owners.length > 0 || (gymId && !outside)) && (
             <div className="owner-choice gymc" style={gymStyle(gymColor(gymId))} role="radiogroup" aria-labelledby="owner-label">
               {owners.map((m) => {
                 const balance = balanceFor(baseLedger, m.id, gymId);
@@ -291,7 +308,27 @@ export function UseForm() {
                   </button>
                 );
               })}
+              {/* Not offered while the climber is outside the group: a use has to involve a member. */}
+              {!outside && (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={ownPass}
+                  // Named apart from "Outside the group" under Who climbed.
+                  aria-label="Outside the group pass"
+                  className="chip chip-tile"
+                  onClick={() => setForm({ ...form, ownerId: OUTSIDE })}
+                >
+                  Outside the group
+                </button>
+              )}
             </div>
+          )}
+          {ownPass && (
+            <p className="hint">
+              For a visit on a day pass, a membership or any pass the group does not track. It records who climbed where and takes no pass
+              from anyone.
+            </p>
           )}
           {gymId && !editing && (
             <>
@@ -311,7 +348,8 @@ export function UseForm() {
         <Choice
           label="Who climbed"
           layout="grid4"
-          options={[...climbers.map((m) => ({ value: m.id, label: m.name })), { value: OUTSIDE, label: 'Outside the group' }]}
+          // With a pass from outside the group, the climber has to be a member.
+          options={[...climbers.map((m) => ({ value: m.id, label: m.name })), ...(ownPass ? [] : [{ value: OUTSIDE, label: 'Outside the group' }])]}
           value={climberId}
           onChange={(c) => setForm({ ...form, climberId: c })}
         />
@@ -320,22 +358,24 @@ export function UseForm() {
         )}
 
         <div className="two-col">
-          <div className="field">
-            <div className="label" id="passes-label">
-              Passes
+          {!ownPass && (
+            <div className="field">
+              <div className="label" id="passes-label">
+                Passes
+              </div>
+              <div className="stepper" role="group" aria-labelledby="passes-label">
+                <button type="button" aria-label="One fewer pass" disabled={count <= 1} onClick={() => setForm({ ...form, count: count - 1 })}>
+                  −
+                </button>
+                <span className="stepper-value" aria-live="polite">
+                  {count}
+                </span>
+                <button type="button" aria-label="One more pass" onClick={() => setForm({ ...form, count: count + 1 })}>
+                  +
+                </button>
+              </div>
             </div>
-            <div className="stepper" role="group" aria-labelledby="passes-label">
-              <button type="button" aria-label="One fewer pass" disabled={count <= 1} onClick={() => setForm({ ...form, count: count - 1 })}>
-                −
-              </button>
-              <span className="stepper-value" aria-live="polite">
-                {count}
-              </span>
-              <button type="button" aria-label="One more pass" onClick={() => setForm({ ...form, count: count + 1 })}>
-                +
-              </button>
-            </div>
-          </div>
+          )}
           <TextField label="Date" type="date" value={date} onChange={(d) => setForm({ ...form, date: d })} />
         </div>
 

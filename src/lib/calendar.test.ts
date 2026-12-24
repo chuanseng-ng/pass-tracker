@@ -5,6 +5,7 @@ import {
   climberKey,
   climbsByDay,
   columnName,
+  groupPasses,
   dayLabel,
   defaultSelectedDay,
   dotsFor,
@@ -257,6 +258,42 @@ describe('the people filter', () => {
   it('leaves nothing for a member who never climbed, or when nobody is selected', () => {
     expect(usesClimbedBy(uses, only('nobody'))).toEqual([]);
     expect(usesClimbedBy(uses, only())).toEqual([]);
+  });
+});
+
+describe('a visit on a pass from outside the group', () => {
+  const today = '2026-12-03';
+  const logged = use;
+  const outsidePass = (used_on: string, gym: string, climber: string, passes = 1): CalendarUse => ({ ...logged(used_on, gym, climber, passes), owner_id: null });
+
+  it('takes no group passes, whatever its pass count says', () => {
+    expect(groupPasses({ owner_id: null, pass_count: 3 })).toBe(0);
+    expect(groupPasses({ owner_id: 'pw', pass_count: 3 })).toBe(3);
+    // A use from before owners could be empty has no owner field at all: a group pass.
+    expect(groupPasses({ pass_count: 2 })).toBe(2);
+  });
+
+  it('is a day climbed, with no passes against the climber', () => {
+    const days = climbsByDay([outsidePass('2026-11-17', 'bm', 'pw'), { ...use('2026-11-17', 'bm', 'cs', 2), owner_id: 'pw' }]);
+    const [climb] = days.get('2026-11-17')!;
+    expect(climb.climbers).toEqual([
+      { memberId: 'pw', passes: 0 },
+      { memberId: 'cs', passes: 2 },
+    ]);
+    expect(climb.passes).toBe(2);
+  });
+
+  it('adds nothing to a climber who also used a group pass that day', () => {
+    const [climb] = climbsByDay([{ ...use('2026-11-17', 'bm', 'pw', 1), owner_id: 'cs' }, outsidePass('2026-11-17', 'bm', 'pw')]).get('2026-11-17')!;
+    expect(climb.climbers).toEqual([{ memberId: 'pw', passes: 1 }]);
+  });
+
+  it('counts for "Last climbed" like any other visit', () => {
+    const uses = [use('2026-11-10', 'bm', 'pw'), outsidePass('2026-11-17', 'bm', 'cs'), outsidePass('2026-11-20', 'bp', 'pw')];
+    expect(visitGrid(uses, ['pw', 'cs'], today).map((r) => [r.gymId, r.date, ...r.cells.map((c) => c.there)])).toEqual([
+      ['bp', '2026-11-20', true, false],
+      ['bm', '2026-11-17', false, true],
+    ]);
   });
 });
 

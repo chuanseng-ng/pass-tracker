@@ -300,6 +300,25 @@ describe('buildPlan: the people filter', () => {
   });
 });
 
+describe('buildPlan: a visit on a pass from outside the group', () => {
+  it('makes a gym session climbed, with the climber listed and no passes', () => {
+    const sessions = [session('s1', '2026-12-01')];
+    const uses = [use('u1', '2026-12-01', HALL, BEN, { session_id: 's1', owner_id: null }), use('u2', '2026-12-01', HALL, ANA, { session_id: 's1', owner_id: ANA, pass_count: 2 })];
+    const [entry] = plan(sessions, uses).get('2026-12-01')!.sessions;
+    expect(entry.status).toBe('climbed');
+    expect(entry.climbers).toEqual([
+      { memberId: BEN, passes: 0 },
+      { memberId: ANA, passes: 2 },
+    ]);
+    expect(entry.useIds).toEqual(['u1', 'u2']);
+  });
+
+  it('is a separate climb when it belongs to no session, and shows under the members-only Plan', () => {
+    const days = buildPlan({ sessions: [], uses: [use('u1', '2026-12-01', LAB, CHO, { owner_id: null })], attendees: [], today: TODAY, membersOnly: true });
+    expect(days.get('2026-12-01')!.climbs.map((c) => [c.gymId, c.climbers])).toEqual([[LAB, [{ memberId: CHO, passes: 0 }]]]);
+  });
+});
+
 describe('buildPlan: members only', () => {
   const membersOnly = (sessions: Session[], uses: CalendarUse[], attendees: SessionAttendee[] = [], who?: string[]) =>
     buildPlan({ sessions, uses, attendees, today: TODAY, membersOnly: true, selected: who && new Set(who) });

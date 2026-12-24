@@ -315,4 +315,103 @@ describe('Log a use', () => {
     await waitFor(async () => expect((await group.data()).uses).toHaveLength(0));
     expect(await screen.findByRole('heading', { name: 'History' })).toBeInTheDocument();
   });
+
+  describe('a pass from outside the group', () => {
+    const visit = (climber: string, over: Record<string, unknown> = {}) =>
+      group.api.saveUse(group.token, {
+        gym_id: group.ids['Boulder Hall'],
+        outlet_id: null,
+        owner_id: null,
+        used_by_id: group.ids[climber],
+        used_on: today,
+        pass_count: 1,
+        ...over,
+      });
+
+    it('records the visit without taking a pass or making anyone owe', async () => {
+      const user = userEvent.setup();
+      await anaBuys(10);
+      group.open('/use');
+      await user.click(await screen.findByRole('radio', { name: 'Outside the group pass' }));
+
+      expect(radio('Outside the group pass')).toBeChecked();
+      expect(radio('Outside the group pass')).toHaveTextContent('Outside the group');
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'This records Ana’s visit to Boulder Hall. No pass comes off anyone’s balance and nobody owes anything.',
+      );
+      expect(screen.getByText(/For a visit on a day pass, a membership or any pass the group does not track\./)).toBeInTheDocument();
+      // One visit: there is no number of passes to choose, and the climber has to be a member.
+      expect(screen.queryByRole('group', { name: 'Passes' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('radio', { name: 'Outside the group' })).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Date')).toHaveValue(today);
+
+      await user.click(radio('Ben'));
+      expect(screen.getByRole('status')).toHaveTextContent('This records Ben’s visit to Boulder Hall.');
+      await user.click(saveButton());
+
+      expect(await screen.findByRole('heading', { name: 'My passes' })).toBeInTheDocument();
+      const { uses } = await group.data();
+      expect(uses).toHaveLength(1);
+      expect(uses[0]).toMatchObject({ owner_id: null, used_by_id: group.ids['Ben'], pass_count: 1, used_on: today });
+      expect(screen.getByText('10')).toBeInTheDocument(); // still 10 of 10 left
+      expect(screen.queryByText(/^from /)).not.toBeInTheDocument(); // nobody owes Ana
+    });
+
+    it('can be logged at a gym where nobody has passes', async () => {
+      const user = userEvent.setup();
+      group.open('/use');
+      expect(await screen.findByText('Nobody has Boulder Hall passes right now.')).toBeInTheDocument();
+      await user.click(radio('Outside the group pass'));
+      expect(screen.getByRole('status')).toHaveTextContent('This records Ana’s visit to Boulder Hall.');
+      await user.click(saveButton());
+      expect(await screen.findByRole('heading', { name: 'My passes' })).toBeInTheDocument();
+      expect((await group.data()).uses[0]).toMatchObject({ owner_id: null, used_by_id: group.ids['Ana'] });
+    });
+
+    it('is not offered while the climber is outside the group, and comes back with a member', async () => {
+      const user = userEvent.setup();
+      await anaBuys(10);
+      group.open('/use');
+      await user.click(await screen.findByRole('radio', { name: 'Outside the group' }));
+      expect(screen.queryByRole('radio', { name: 'Outside the group pass' })).not.toBeInTheDocument();
+      await user.click(radio('Ben'));
+      expect(radio('Outside the group pass')).not.toBeChecked();
+    });
+
+    it('ignores a link that asks for an outside pass and an outside climber together', async () => {
+      await anaBuys(10);
+      group.open('/use?owner=outside&climber=outside');
+      expect(await screen.findByRole('radio', { name: 'Outside the group' })).toBeChecked();
+      expect(screen.queryByRole('radio', { name: 'Outside the group pass' })).not.toBeInTheDocument();
+      expect(radio('Ana · 10 left')).toBeChecked();
+    });
+
+    it('opens for editing as an outside pass and can be switched to a group pass', async () => {
+      const user = userEvent.setup();
+      await anaBuys(10);
+      const saved = await visit('Ben');
+      group.open(`/use/${saved.id}`);
+      expect(await screen.findByRole('heading', { name: 'Edit use' })).toBeInTheDocument();
+      expect(radio('Outside the group pass')).toBeChecked();
+      expect(radio('Ben')).toBeChecked();
+      expect(screen.queryByRole('group', { name: 'Passes' })).not.toBeInTheDocument();
+
+      await user.click(radio('Ana · 10 left'));
+      expect(screen.getByRole('group', { name: 'Passes' })).toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('Ben will owe Ana');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      expect(await screen.findByRole('heading', { name: 'History' })).toBeInTheDocument();
+      expect((await group.data()).uses[0]).toMatchObject({ id: saved.id, owner_id: group.ids['Ana'], used_by_id: group.ids['Ben'], pass_count: 1 });
+    });
+
+    it('reads in History as a visit, not as passes taken', async () => {
+      await anaBuys(10);
+      await visit('Ben', { note: 'Day pass' });
+      group.open('/history');
+      expect(await screen.findByText(/Ben on a pass from outside the group/)).toBeInTheDocument();
+      expect(screen.getByText('Visit')).toBeInTheDocument();
+      expect(screen.queryByText('−1')).not.toBeInTheDocument();
+      expect(screen.queryByText(/more than were available/)).not.toBeInTheDocument();
+    });
+  });
 });

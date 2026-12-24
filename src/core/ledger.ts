@@ -78,8 +78,12 @@ export interface Use {
   group_id: string;
   gym_id: string;
   outlet_id: string | null;
-  /** Whose passes were used. */
-  owner_id: string;
+  /**
+   * Whose passes were used. null = a pass from outside the group (a day pass,
+   * a membership): the visit is recorded, but no pass is taken from anyone
+   * and nobody owes anything. A use never has both this and `used_by_id` null.
+   */
+  owner_id: string | null;
   /** Who climbed. null = someone outside the group, who never owes anything. */
   used_by_id: string | null;
   used_on: ISODate;
@@ -294,7 +298,8 @@ export interface UseCandidate {
   /** Set when editing an existing use; that use is replaced. */
   id?: string;
   gym_id: string;
-  owner_id: string;
+  /** null = a pass from outside the group. */
+  owner_id: string | null;
   used_by_id: string | null;
   used_on: ISODate;
   pass_count: number;
@@ -493,6 +498,12 @@ export function computeLedger(
   };
 
   for (const use of [...rows.uses].sort(compareUses)) {
+    // A pass from outside the group: a visit only. It draws from nobody's
+    // batches, is never short, and no one owes anything for it.
+    if (use.owner_id === null) {
+      useResults.set(use.id, { useId: use.id, draws: [], shortfall: 0 });
+      continue;
+    }
     let need = use.pass_count;
     const draws: Draw[] = [];
     for (const batch of byOwnerGym.get(key(use.owner_id, use.gym_id)) ?? []) {

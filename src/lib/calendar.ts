@@ -19,7 +19,16 @@ import { addMonths, daysInMonth, formatDate, formatDayMonth, formatLongDate, mon
 
 /** The fields of a use the calendar reads. */
 export type CalendarUse = Pick<Use, 'id' | 'gym_id' | 'outlet_id' | 'used_by_id' | 'used_on' | 'pass_count' | 'created_at'> &
-  Pick<Use, 'session_id'>;
+  Pick<Use, 'session_id'> &
+  Partial<Pick<Use, 'owner_id'>>;
+
+/**
+ * The group passes a use took: none for a visit on a pass from outside the
+ * group (`owner_id` null), which is still a day climbed.
+ */
+export function groupPasses(use: Pick<CalendarUse, 'owner_id' | 'pass_count'>): number {
+  return use.owner_id === null ? 0 : use.pass_count;
+}
 
 /**
  * "Someone outside the group" in a selection of climbers, next to the member
@@ -57,7 +66,10 @@ export function monthGrid(month: ISODate): CalendarDay[][] {
   return weeks;
 }
 
-/** Who climbed, and with how many passes. `memberId` null = someone outside the group. */
+/**
+ * Who climbed, and with how many of the group's passes (0 = only on a pass
+ * from outside the group). `memberId` null = someone outside the group.
+ */
 export interface Climber {
   memberId: string | null;
   passes: number;
@@ -102,9 +114,9 @@ export function climbsByDay(uses: readonly CalendarUse[]): Map<ISODate, DayClimb
       climbs.push(climb);
     }
     const climber = climb.climbers.find((c) => c.memberId === use.used_by_id);
-    if (climber) climber.passes += use.pass_count;
-    else climb.climbers.push({ memberId: use.used_by_id, passes: use.pass_count });
-    climb.passes += use.pass_count;
+    if (climber) climber.passes += groupPasses(use);
+    else climb.climbers.push({ memberId: use.used_by_id, passes: groupPasses(use) });
+    climb.passes += groupPasses(use);
     climb.useIds.push(use.id);
   }
   return days;
@@ -400,8 +412,8 @@ export function buildPlan(input: {
     const climbers: Climber[] = [];
     for (const use of shown) {
       const climber = climbers.find((c) => c.memberId === use.used_by_id);
-      if (climber) climber.passes += use.pass_count;
-      else climbers.push({ memberId: use.used_by_id, passes: use.pass_count });
+      if (climber) climber.passes += groupPasses(use);
+      else climbers.push({ memberId: use.used_by_id, passes: groupPasses(use) });
     }
     dayOf(session.session_date).sessions.push({
       session,

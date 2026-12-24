@@ -67,6 +67,31 @@ describe.each(backends)('planned sessions (%s)', (_label, makeApi) => {
     ids.otherGym = (await api.saveGym(other, { name: 'Far Wall', default_validity_days: null })).id;
   });
 
+  describe('a use on a pass from outside the group', () => {
+    it('is stored with no pass owner, and can be changed to a group pass and back', async () => {
+      const visit = await use({ owner_id: null, used_by_id: ids.Ben, note: 'Day pass' });
+      expect(visit).toMatchObject({ owner_id: null, used_by_id: ids.Ben, pass_count: 1, note: 'Day pass' });
+      expect((await data()).uses.find((u) => u.id === visit.id)).toMatchObject({ owner_id: null, used_by_id: ids.Ben });
+      expect(await use({ id: visit.id, owner_id: ids.Ana, used_by_id: ids.Ben })).toMatchObject({ owner_id: ids.Ana });
+      expect(await use({ id: visit.id, owner_id: null, used_by_id: ids.Ben })).toMatchObject({ owner_id: null });
+      await api.deleteUse(token, visit.id);
+      expect((await data()).uses).toEqual([]);
+    });
+
+    it('must still involve the group: no owner and no climber is refused, as is a climber from another group', async () => {
+      await expect(use({ owner_id: null, used_by_id: null })).rejects.toThrow();
+      await expect(use({ owner_id: null, used_by_id: ids.Dee })).rejects.toThrow();
+      const visit = await use({ owner_id: null, used_by_id: ids.Ben });
+      await expect(use({ id: visit.id, owner_id: null, used_by_id: null })).rejects.toThrow();
+      expect((await data()).uses).toHaveLength(1);
+    });
+
+    it('can belong to a session at its gym', async () => {
+      const session = await api.saveSession(token, { ...sessionInput(), created_by: ids.Ana, going: [ids.Ana] });
+      expect(await use({ owner_id: null, used_by_id: ids.Ana, session_id: session.id })).toMatchObject({ owner_id: null, session_id: session.id });
+    });
+  });
+
   describe('time zones', () => {
     it('a group is on Asia/Singapore unless created with a zone, and returns it with its data', async () => {
       expect((await data()).group.time_zone).toBe('Asia/Singapore');

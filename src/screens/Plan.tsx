@@ -125,7 +125,7 @@ export function Plan() {
     });
 
   const climberLine =(memberId: string | null, passes: number) =>
-    `${memberId === null ? 'Someone outside the group' : memberName(memberId)} · ${plural(passes, 'pass')} used`;
+    `${memberId === null ? 'Someone outside the group' : memberName(memberId)} · ${passes === 0 ? 'outside pass' : `${plural(passes, 'pass')} used`}`;
   const whenOf = (s: PlanSession) => describeSessionTime(s.session, sessionZone(s.session), deviceZone);
   // A new session starts on the chosen day, unless that day has passed.
   const newSessionDate = selected && selected >= today ? selected : today;

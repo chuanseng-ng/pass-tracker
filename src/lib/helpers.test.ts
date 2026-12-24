@@ -217,6 +217,12 @@ describe('buildCsv', () => {
     ]);
   });
 
+  it('writes a visit on a pass from outside the group with that as the owner and no pass count', () => {
+    const visit = { id: 'u3', group_id: 'g', gym_id: 'y', outlet_id: 'o', owner_id: null, used_by_id: 'a', used_on: '2030-01-05', pass_count: 1, note: 'Day pass', created_at: '6' };
+    const lines = buildCsv({ ...data, uses: [...data.uses, visit] }).split('\r\n');
+    expect(lines.at(-2)).toBe('use,2030-01-05,Boulder Hall,East,(outside the group),Ana,,,,,,,SGD,Day pass');
+  });
+
   it('writes just the header for an empty group', () => {
     const empty = { ...data, purchases: [], uses: [], repayments: [] };
     expect(buildCsv(empty).trim().split('\r\n')).toHaveLength(1);

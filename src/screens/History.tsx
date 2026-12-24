@@ -51,9 +51,12 @@ export function History() {
         createdAt: u.created_at,
         title: place(u.gym_id, u.outlet_id),
         detail:
-          `${formatDayMonth(u.used_on)} · ${memberName(u.owner_id)}'s pass, used by ${climber}` +
-          (short > 0 ? ` · ${plural(short, 'pass')} more than were available` : ''),
-        amount: `−${u.pass_count}`,
+          u.owner_id === null
+            ? `${formatDayMonth(u.used_on)} · ${climber} on a pass from outside the group`
+            : `${formatDayMonth(u.used_on)} · ${memberName(u.owner_id)}'s pass, used by ${climber}` +
+              (short > 0 ? ` · ${plural(short, 'pass')} more than were available` : ''),
+        // A visit on an outside pass takes nothing from anyone's balance.
+        amount: u.owner_id === null ? 'Visit' : `−${u.pass_count}`,
         flagged: short > 0,
         note: u.note || undefined,
       });

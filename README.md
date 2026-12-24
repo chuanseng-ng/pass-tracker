@@ -38,6 +38,10 @@ This README is for developers. **People using the app should read the
   climbed can be another member (who then owes the owner) or someone outside
   the group (who owes nothing). An optional comment records things like
   "Sold to a friend".
+- **Visits on your own pass.** "Whose pass" can also be Outside the group,
+  for a day pass or membership the group does not track. It records that the
+  member climbed there, for Plan and Last climbed, without taking a pass
+  from anyone or making anyone owe anything.
 - **Purchases with price and expiry.** Uses draw from the batch that expires
   soonest. Passes left after a batch expires are lost to the owner.
 - **Money owed.** Worked out per pass from each batch's price, netted per
@@ -286,7 +290,7 @@ erDiagram
   }
   USES {
     uuid id PK
-    uuid owner_id FK
+    uuid owner_id FK "empty = a pass from outside the group"
     uuid used_by_id FK "empty = outside the group"
     date used_on
     int pass_count
@@ -532,7 +536,8 @@ VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=local-dev npm ru
 
 `npm test` covers:
 
-- the ledger rules, including debts per currency (`src/core/ledger.test.ts`);
+- the ledger rules, including debts per currency and visits on a pass from
+  outside the group (`src/core/ledger.test.ts`);
 - the currency table, money, date and CSV helpers, the theme, gym colour
   assignment and remembered groups (`src/lib/*.test.ts`);
 - the screens with more than one currency, and the currency guards in the
@@ -661,6 +666,7 @@ against the new database; the reverse is not true.
 | `20261204000000_sessions.sql` | Planned sessions and answers (`save_session`, `delete_session`, `set_session_attendance`), a time zone per group (`create_group` takes one; `set_group_time_zone` changes it) and per gym (`save_gym`), and uses linked to a session (`save_use`) |
 | `20261205000000_calendar_feed.sql` | A calendar feed key per member (`members.calendar_feed_key`), `get_calendar_feed_key` and `reset_calendar_feed_key` (group link + member), and `get_calendar_feed` (feed key only), which returns one member's Going and Interested sessions |
 | `20261206000000_purchase_currency_guard.sql` | `save_purchase` refuses to move a purchase that keeps a price to a gym in another currency |
+| `20261223000000_outside_pass.sql` | A use may have no pass owner (a visit on a pass from outside the group), as long as its climber is a member |
 
 ## Known limits
 

@@ -302,6 +302,44 @@ select pg_temp.check_true(
 select pg_temp.check_true(
   (public.get_group_data((select v from t where k = 'tok_a')) -> 'uses' -> 0 ->> 'note') is null,
   'a use saved without a comment has none');
+
+-- 7b-2. A use on a pass from outside the group: no pass owner, a member climbing.
+insert into t select 'own_pass_use', public.save_use(
+  (select v from t where k = 'tok_a'), null, (select v from t where k = 'gym')::uuid, null,
+  null, (select v from t where k = 'ben')::uuid, date '2030-02-07', 1, 'Day pass') ->> 'id';
+select pg_temp.check_true(
+  (select count(*) = 1 from json_array_elements(public.get_group_data((select v from t where k = 'tok_a')) -> 'uses') u
+   where u ->> 'id' = (select v from t where k = 'own_pass_use')
+     and u ->> 'owner_id' is null and u ->> 'used_by_id' = (select v from t where k = 'ben') and u ->> 'note' = 'Day pass'),
+  'a use on a pass from outside the group is stored with no owner and its climber');
+select pg_temp.expect_error(
+  format($$select public.save_use(%L, null, %L, null, null, null, date '2030-02-07', 1)$$,
+         (select v from t where k = 'tok_a'), (select v from t where k = 'gym')),
+  'a use with neither a pass owner nor a climber in the group is rejected');
+select pg_temp.expect_error(
+  format($$select public.save_use(%L, %L, %L, null, null, null, date '2030-02-07', 1)$$,
+         (select v from t where k = 'tok_a'), (select v from t where k = 'own_pass_use'), (select v from t where k = 'gym')),
+  'an outside-pass use cannot be changed to have no climber either');
+select pg_temp.expect_error(
+  format($$select public.save_use(%L, null, %L, null, null, %L, date '2030-02-07', 1)$$,
+         (select v from t where k = 'tok_a'), (select v from t where k = 'gym'), (select v from t where k = 'dee')),
+  'an outside-pass use still cannot name a climber from another group');
+select pg_temp.check_true(
+  public.save_use(
+    (select v from t where k = 'tok_a'), (select v from t where k = 'own_pass_use')::uuid, (select v from t where k = 'gym')::uuid, null,
+    (select v from t where k = 'ana')::uuid, (select v from t where k = 'ben')::uuid, date '2030-02-07', 1) ->> 'owner_id'
+    = (select v from t where k = 'ana'),
+  'an outside-pass use can be changed to a group pass');
+select pg_temp.check_true(
+  public.save_use(
+    (select v from t where k = 'tok_a'), (select v from t where k = 'own_pass_use')::uuid, (select v from t where k = 'gym')::uuid, null,
+    null, (select v from t where k = 'ben')::uuid, date '2030-02-07', 1) ->> 'owner_id' is null,
+  'and back to a pass from outside the group');
+select public.delete_use((select v from t where k = 'tok_a'), (select v from t where k = 'own_pass_use')::uuid);
+select pg_temp.check_true(
+  (select count(*) = 0 from json_array_elements(public.get_group_data((select v from t where k = 'tok_a')) -> 'uses') u
+   where u ->> 'id' = (select v from t where k = 'own_pass_use')),
+  'an outside-pass use can be deleted');
 select pg_temp.expect_error(
   format($$select public.save_use(%L, null, %L, null, %L, null, date '2030-02-06', 1, %L)$$,
     (select v from t where k = 'tok_a'), (select v from t where k = 'gym'), (select v from t where k = 'ana'), repeat('x', 201)),
