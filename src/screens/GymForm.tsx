@@ -22,18 +22,20 @@ export function GymForm() {
   const base = `/g/${token}`;
   const editing = id ? gymById(id) : undefined;
 
+  const [savedGymId, setSavedGymId] = useState<string | undefined>(editing?.id);
+  const targetId = savedGymId ?? editing?.id;
   const [name, setName] = useState(editing?.name ?? '');
   const [days, setDays] = useState(editing?.default_validity_days ? String(editing.default_validity_days) : '');
   /** A palette key, or null for automatic. */
   const savedColor = editing?.color;
   const [color, setColor] = useState<string | null>(isGymColorKey(savedColor) ? savedColor : null);
-  const automatic = automaticColorFor(data.gyms, editing?.id);
+  const automatic = automaticColorFor(data.gyms, targetId);
   /** A currency code, or '' for the group's main currency. */
   const [currency, setCurrency] = useState(editing?.currency ?? '');
   /** An IANA zone for a gym abroad, or '' for the group's time zone. */
   const [timeZone, setTimeZone] = useState(editing?.time_zone ?? '');
   const mainCurrency = data.group.currency;
-  const currencyLocked = editing ? gymCurrencyLocked(data, editing.id) : false;
+  const currencyLocked = targetId ? gymCurrencyLocked(data, targetId) : false;
   const effectiveCurrency = currency || mainCurrency;
   const currencyOptions = [
     { value: '', label: `Group currency (${mainCurrency})` },
@@ -72,7 +74,8 @@ export function GymForm() {
     if (!name.trim()) found.name = 'Enter the gym’s name.';
     const daysNumber = days.trim() === '' ? null : /^\d+$/.test(days.trim()) && Number(days) > 0 ? Number(days) : NaN;
     if (Number.isNaN(daysNumber)) found.days = 'Enter a whole number of days, or leave it blank.';
-    const kept = [...outlets.filter((o) => !o.removed), ...(newOutlet.trim() ? [{ name: newOutlet.trim() }] : [])];
+    const drafts: OutletDraft[] = [...outlets, ...(newOutlet.trim() ? [{ name: newOutlet.trim() }] : [])];
+    const kept = drafts.filter((o) => !o.removed);
     if (kept.some((o) => !o.name.trim())) found.outlets = 'Outlet names can’t be blank. Remove the outlet instead.';
     else if (new Set(kept.map((o) => o.name.trim().toLowerCase())).size !== kept.length) found.outlets = 'Two outlets have the same name.';
     setErrors(found);
@@ -80,26 +83,47 @@ export function GymForm() {
 
     setSaving(true);
     setError(null);
+    let nextOutlets = drafts.map((o) => ({ ...o }));
     try {
-      await mutate(async (api, t) => {
-        const gym = await api.saveGym(t, {
-          id: editing?.id,
-          name: name.trim(),
-          default_validity_days: daysNumber,
-          color,
-          currency: currency || null,
-          time_zone: timeZone || null,
-        });
-        const before = new Map((editing ? outletsOf(editing.id) : []).map((o) => [o.id, o.name]));
-        // Removals first, so a freed-up name can be reused in the same save.
-        for (const o of outlets) if (o.id && o.removed) await api.deleteOutlet(t, o.id);
-        for (const o of kept as OutletDraft[]) {
-          if (!o.id) await api.saveOutlet(t, { gym_id: gym.id, name: o.name.trim() });
-          else if (before.get(o.id) !== o.name.trim()) await api.saveOutlet(t, { id: o.id, gym_id: gym.id, name: o.name.trim() });
-        }
-      });
+      await mutate(
+        async (api, t) => {
+          const gym = await api.saveGym(t, {
+            id: targetId,
+            name: name.trim(),
+            default_validity_days: daysNumber,
+            color,
+            currency: currency || null,
+            time_zone: timeZone || null,
+          });
+          setSavedGymId(gym.id);
+          const before = new Map((targetId ? outletsOf(targetId) : []).map((o) => [o.id, o.name]));
+          // Removals first, so a freed-up name can be reused in the same save.
+          for (const o of drafts) {
+            if (o.id && o.removed) {
+              await api.deleteOutlet(t, o.id);
+              nextOutlets = nextOutlets.filter((item) => item.id !== o.id);
+            }
+          }
+          for (let i = 0; i < nextOutlets.length; i++) {
+            const o = nextOutlets[i];
+            if (o.removed) continue;
+            const trimmed = o.name.trim();
+            if (!o.id) {
+              const created = await api.saveOutlet(t, { gym_id: gym.id, name: trimmed });
+              nextOutlets[i] = { id: created.id, name: created.name };
+            } else if (before.get(o.id) !== trimmed) {
+              const updated = await api.saveOutlet(t, { id: o.id, gym_id: gym.id, name: trimmed });
+              nextOutlets[i] = { id: updated.id, name: updated.name };
+            }
+          }
+        },
+        { reloadOnError: true },
+      );
       navigate(`${base}/settings`);
     } catch (e) {
+      // Resync local form state with what already committed, and un-hide any outlet whose removal failed.
+      setOutlets(nextOutlets.map((o) => ({ id: o.id, name: o.name })));
+      setNewOutlet('');
       setError(friendlyError(e));
       setSaving(false);
     }
