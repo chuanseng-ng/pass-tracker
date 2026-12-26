@@ -17,8 +17,15 @@ export default tseslint.config(
     },
   },
   {
-    files: ['scripts/**', 'tests/**', 'e2e/**', '*.config.{js,ts}', 'public/sw.js'],
+    files: ['worker/**/*.ts'],
+    languageOptions: { globals: globals.serviceworker },
+  },
+  {
+    files: ['scripts/**', 'tests/**', '*.config.{js,ts}', 'public/sw.js'],
     languageOptions: { globals: { ...globals.node, ...globals.serviceworker } },
   },
-  { files: ['e2e/**'], languageOptions: { globals: globals.browser } },
+  {
+    files: ['e2e/**'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
 );

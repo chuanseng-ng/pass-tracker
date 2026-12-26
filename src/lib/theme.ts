@@ -27,16 +27,10 @@ export const THEME_COLOR: Record<ResolvedTheme, string> = { light: '#eceeed', da
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
+import { defaultStorage } from './storage';
+
 type ReadStorage = Pick<Storage, 'getItem'>;
 type WriteStorage = Pick<Storage, 'setItem' | 'removeItem'>;
-
-function defaultStorage(): Storage | undefined {
-  try {
-    return typeof window === 'undefined' ? undefined : window.localStorage;
-  } catch {
-    return undefined; // storage blocked, e.g. some private windows
-  }
-}
 
 /** The saved choice, or "system" when nothing valid is saved. */
 export function readThemeChoice(storage: ReadStorage | undefined = defaultStorage()): ThemeChoice {

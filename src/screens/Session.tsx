@@ -8,6 +8,7 @@ import { buildPlan, groupPasses } from '../lib/calendar';
 import { eventFileName, googleEventLink, shareAsText, shareMessage } from '../lib/calendarLinks';
 import { buildCalendar, placeNames, type CalendarEvent } from '../lib/ical';
 import { formatLongDateYear, plural } from '../lib/dates';
+import { downloadFile } from '../lib/download';
 import { describeSessionTime } from '../lib/timezones';
 import { useGroup } from '../state/GroupContext';
 
@@ -90,15 +91,7 @@ export function SessionScreen() {
   };
 
   function downloadEvent() {
-    const blob = new Blob([buildCalendar([calendarEvent], { now: Date.now() })], { type: 'text/calendar;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = eventFileName(calendarEvent);
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    downloadFile(buildCalendar([calendarEvent], { now: Date.now() }), eventFileName(calendarEvent), 'text/calendar;charset=utf-8');
   }
 
   async function share() {

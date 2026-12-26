@@ -6,6 +6,7 @@ import { Choice, Note, Screen, SelectField, Stamp, TextField, friendlyError } fr
 import { mainCurrencyLocked, type Member } from '../core/ledger';
 import { buildCsv, buildSessionsCsv } from '../lib/csv';
 import { CURRENCIES, currencyInfo, currencyLabel } from '../lib/currencies';
+import { downloadFile } from '../lib/download';
 import { THEME_OPTIONS, applyTheme, readThemeChoice, saveThemeChoice, type ThemeChoice } from '../lib/theme';
 import { timeZoneOptions } from '../lib/timezones';
 import { useGroup } from '../state/GroupContext';
@@ -117,15 +118,7 @@ export function Settings() {
 
   /** Hands the browser a CSV file to save. `suffix` goes after the group's name in the file name. */
   function download(csv: string, suffix = '') {
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `pass-tracker-${data.group.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}${suffix}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    downloadFile(csv, `pass-tracker-${data.group.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}${suffix}.csv`, 'text/csv;charset=utf-8');
   }
 
   // Two files, because the two kinds of row have nothing in common: purchases,
