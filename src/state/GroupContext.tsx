@@ -61,12 +61,14 @@ export function GroupProvider({ token, api, children }: { token: string; api: Da
   const [today, setToday] = useState(() => todayISO());
   const activeTokenRef = useRef(token);
   const mountedRef = useRef(true);
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
     activeTokenRef.current = token;
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      requestIdRef.current += 1;
     };
   }, [token]);
 
@@ -86,8 +88,9 @@ export function GroupProvider({ token, api, children }: { token: string; api: Da
 
   const reload = useCallback(async () => {
     const requestedToken = token;
+    const requestId = ++requestIdRef.current;
     const fresh = await api.getGroupData(requestedToken);
-    if (!mountedRef.current || activeTokenRef.current !== requestedToken) return;
+    if (!mountedRef.current || activeTokenRef.current !== requestedToken || requestIdRef.current !== requestId) return;
     setData(fresh);
     setViewerId((current) => current ?? readViewer(fresh.group.id));
     // So the installed app, which always starts at "/", can come back here.
@@ -99,8 +102,9 @@ export function GroupProvider({ token, api, children }: { token: string; api: Da
     setData(null);
     setError(null);
     setViewerId(null);
+    const expectedRequestId = requestIdRef.current + 1;
     reload().catch((e: unknown) => {
-      if (cancelled || !mountedRef.current || activeTokenRef.current !== token) return;
+      if (cancelled || !mountedRef.current || activeTokenRef.current !== token || requestIdRef.current !== expectedRequestId) return;
       const message = e instanceof Error ? e.message : String(e);
       // A link that matches no group must not be reopened automatically.
       // Other failures (e.g. no connection) keep the group remembered.

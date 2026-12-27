@@ -69,6 +69,63 @@ describe('GroupProvider lifecycle', () => {
     expect(readRecentGroups().map((g) => g.token)).toEqual([groupB.share_token]);
   });
 
+  it('ignores an earlier stale response for the same token after an A -> B -> A switch', async () => {
+    const adapter = createLocalAdapter();
+    const groupA = await adapter.createGroup('Group A (stale)', ['Ana']);
+    const groupB = await adapter.createGroup('Group B', ['Ben']);
+    const staleA = await adapter.getGroupData(groupA.share_token);
+    const freshA: GroupData = {
+      ...staleA,
+      group: { ...staleA.group, name: 'Group A (fresh)' },
+    };
+    const dataB = await adapter.getGroupData(groupB.share_token);
+
+    let resolveFirstA!: (data: GroupData) => void;
+    const firstA = new Promise<GroupData>((resolve) => {
+      resolveFirstA = resolve;
+    });
+
+    let callsForA = 0;
+    const api: DataApi = {
+      ...adapter,
+      getGroupData: vi.fn((token: string) => {
+        if (token === groupA.share_token) {
+          callsForA += 1;
+          return callsForA === 1 ? firstA : Promise.resolve(freshA);
+        }
+        return Promise.resolve(dataB);
+      }),
+    };
+
+    const { rerender } = render(
+      <GroupProvider token={groupA.share_token} api={api}>
+        <GroupProbe />
+      </GroupProvider>,
+    );
+
+    rerender(
+      <GroupProvider token={groupB.share_token} api={api}>
+        <GroupProbe />
+      </GroupProvider>,
+    );
+    expect(await screen.findByTestId('group-name')).toHaveTextContent('Group B');
+
+    rerender(
+      <GroupProvider token={groupA.share_token} api={api}>
+        <GroupProbe />
+      </GroupProvider>,
+    );
+    expect(await screen.findByTestId('group-name')).toHaveTextContent('Group A (fresh)');
+
+    await act(async () => {
+      resolveFirstA(staleA);
+      await firstA;
+    });
+
+    expect(screen.getByTestId('group-name')).toHaveTextContent('Group A (fresh)');
+    expect(readRecentGroups().find((g) => g.token === groupA.share_token)?.name).toBe('Group A (fresh)');
+  });
+
   it('refreshes today when the tab becomes visible after midnight', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 11, 26, 23, 59, 50));
