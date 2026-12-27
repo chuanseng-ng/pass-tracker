@@ -20,7 +20,7 @@ export function Landing({ api, localOnly }: { api: DataApi; localOnly: boolean }
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [created, setCreated] = useState<Group | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -67,6 +67,14 @@ export function Landing({ api, localOnly }: { api: DataApi; localOnly: boolean }
   if (created) {
     const path = `/g/${created.share_token}`;
     const link = `${window.location.origin}${path}`;
+    async function copyLink() {
+      try {
+        await navigator.clipboard.writeText(link);
+        setCopied('yes');
+      } catch {
+        setCopied('failed');
+      }
+    }
     return (
       <div className="app">
         <header className="header">
@@ -81,14 +89,11 @@ export function Landing({ api, localOnly }: { api: DataApi; localOnly: boolean }
             Group link
           </label>
           <input id="new-link" className="input" readOnly value={link} onFocus={(e) => e.target.select()} />
-          <button
-            type="button"
-            className="btn btn-outline"
-            onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true), () => setCopied(false))}
-          >
+          <button type="button" className="btn btn-outline" onClick={copyLink}>
             Copy link
           </button>
-          {copied && <Note>Link copied.</Note>}
+          {copied === 'yes' && <Note>Link copied.</Note>}
+          {copied === 'failed' && <Note tone="warning">Couldn’t copy automatically. Select the link above and copy it.</Note>}
           <Link className="btn btn-primary" style={{ flexGrow: 0 }} to={path}>
             Open the group
           </Link>
