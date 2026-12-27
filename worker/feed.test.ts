@@ -159,6 +159,56 @@ describe('the feed', () => {
     }
     expect(fetchImpl).not.toHaveBeenCalled();
   });
+
+  it('passes an AbortSignal timeout to upstream fetch and returns 502 on timeout', async () => {
+    const { env } = makeEnv();
+    const okFetch = supabase(() => json(FEED));
+    await handleRequest(new Request(`${SITE}/feed/${KEY}.ics`), env, okFetch, NOW);
+    expect(okFetch.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+
+    const timedOut = await handleRequest(
+      new Request(`${SITE}/feed/${KEY}.ics`),
+      env,
+      supabase(() => {
+        throw new DOMException('timed out', 'TimeoutError');
+      }),
+      NOW,
+    );
+    expect(timedOut.status).toBe(502);
+  });
+
+  it('logs structured JSON errors on 502 and 503 without leaking feed keys, URLs, or anon keys', async () => {
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { env: missingEnv } = makeEnv(NO_FILE);
+      await handleRequest(new Request(`${SITE}/feed/${KEY}.ics`), missingEnv, supabase(() => json(FEED)), NOW);
+
+      const { env } = makeEnv();
+      await handleRequest(new Request(`${SITE}/feed/${KEY}.ics`), env, supabase(() => json({ message: 'boom' }, 500)), NOW);
+      await handleRequest(
+        new Request(`${SITE}/feed/${KEY}.ics`),
+        env,
+        supabase(() => {
+          throw new DOMException('timed out', 'TimeoutError');
+        }),
+        NOW,
+      );
+
+      expect(errorLog).toHaveBeenCalledTimes(3);
+      const entries = errorLog.mock.calls.map(([line]) => {
+        expect(typeof line).toBe('string');
+        expect(line).not.toContain(KEY);
+        expect(line).not.toContain('anon-key');
+        expect(line).not.toContain('/feed/');
+        return JSON.parse(line as string) as Record<string, unknown>;
+      });
+      expect(entries.map((e) => e.event)).toEqual(['feed_config_missing', 'feed_upstream_http_error', 'feed_upstream_fetch_error']);
+      expect(entries[1].status).toBe(500);
+      expect(entries[2].error).toBe('TimeoutError');
+    } finally {
+      errorLog.mockRestore();
+    }
+  });
 });
 
 describe('where the Supabase settings come from', () => {

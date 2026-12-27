@@ -4,13 +4,9 @@ import { Ticket } from '../components/PunchCard';
 import { Screen, StampedNote } from '../components/ui';
 import { balanceFor, memberSummary } from '../core/ledger';
 import { formatDate, plural } from '../lib/dates';
+import { joinList } from '../lib/format';
 import { formatMoney } from '../lib/money';
 import { useGroup } from '../state/GroupContext';
-
-function names(list: string[]): string {
-  if (list.length <= 1) return list.join('');
-  return `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
-}
 
 export function ViewerPicker({ onDone }: { onDone?: () => void }) {
   const { data, viewer, setViewer, activeMembers } = useGroup();
@@ -118,7 +114,7 @@ export function Home() {
           <div className="stat-label">You are owed</div>
           {amountLines(owed.amounts)}
           <div className="stat-sub">
-            {owed.amounts.length > 0 ? `from ${names(owed.people.map(memberName))}` : 'nothing outstanding'}
+            {owed.amounts.length > 0 ? `from ${joinList(owed.people.map(memberName))}` : 'nothing outstanding'}
             {owed.unpriced > 0 && ` · plus ${plural(owed.unpriced, 'pass')} not priced yet`}
           </div>
         </div>
@@ -126,7 +122,7 @@ export function Home() {
           <div className="stat-label">You owe</div>
           {amountLines(owe.amounts)}
           <div className="stat-sub">
-            {owe.amounts.length > 0 ? `to ${names(owe.people.map(memberName))}` : 'all settled'}
+            {owe.amounts.length > 0 ? `to ${joinList(owe.people.map(memberName))}` : 'all settled'}
             {owe.unpriced > 0 && ` · plus ${plural(owe.unpriced, 'pass')} not priced yet`}
           </div>
         </div>

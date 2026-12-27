@@ -16,5 +16,11 @@
     // Everything is served from the static files without running the Worker,
     // except the feeds.
     "run_worker_first": ["/feed/*"]
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
   }
 }

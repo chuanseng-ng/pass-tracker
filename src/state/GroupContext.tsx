@@ -1,9 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { computeLedger, type Gym, type GroupData, type Ledger, type Member, type Outlet, type Session } from '../core/ledger';
 import type { DataApi } from '../data/api';
 import { todayISO } from '../lib/dates';
 import { GYM_COLORS, assignGymColors, type GymColor } from '../lib/gymColors';
 import { forgetGroup, rememberGroup } from '../lib/recentGroups';
+import { defaultStorage } from '../lib/storage';
 import { deviceTimeZone, resolveZone } from '../lib/timezones';
 
 export interface GroupState {
@@ -16,7 +17,7 @@ export interface GroupState {
   setViewer: (memberId: string) => void;
   api: DataApi;
   /** Run a change against the backend, then reload so everything is recomputed. */
-  mutate: <T>(change: (api: DataApi, token: string) => Promise<T>) => Promise<T>;
+  mutate: <T>(change: (api: DataApi, token: string) => Promise<T>, options?: { reloadOnError?: boolean }) => Promise<T>;
   memberName: (id: string) => string;
   gymName: (id: string) => string;
   outletName: (id: string | null) => string | null;
@@ -47,7 +48,7 @@ const viewerKey = (groupId: string) => `pass-tracker:viewer:${groupId}`;
 
 function readViewer(groupId: string): string | null {
   try {
-    return window.localStorage.getItem(viewerKey(groupId));
+    return defaultStorage()?.getItem(viewerKey(groupId)) ?? null;
   } catch {
     return null;
   }
@@ -57,26 +58,58 @@ export function GroupProvider({ token, api, children }: { token: string; api: Da
   const [data, setData] = useState<GroupData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [viewerId, setViewerId] = useState<string | null>(null);
-  const today = todayISO();
+  const [today, setToday] = useState(() => todayISO());
+  const activeTokenRef = useRef(token);
+  const mountedRef = useRef(true);
+  const requestIdRef = useRef(0);
+
+  useEffect(() => {
+    activeTokenRef.current = token;
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      requestIdRef.current += 1;
+    };
+  }, [token]);
+
+  useEffect(() => {
+    const syncToday = () => {
+      if (document.visibilityState === 'hidden') return;
+      const next = todayISO();
+      setToday((prev) => (prev === next ? prev : next));
+    };
+    document.addEventListener('visibilitychange', syncToday);
+    window.addEventListener('focus', syncToday);
+    return () => {
+      document.removeEventListener('visibilitychange', syncToday);
+      window.removeEventListener('focus', syncToday);
+    };
+  }, []);
 
   const reload = useCallback(async () => {
-    const fresh = await api.getGroupData(token);
+    const requestedToken = token;
+    const requestId = ++requestIdRef.current;
+    const fresh = await api.getGroupData(requestedToken);
+    if (!mountedRef.current || activeTokenRef.current !== requestedToken || requestIdRef.current !== requestId) return;
     setData(fresh);
     setViewerId((current) => current ?? readViewer(fresh.group.id));
     // So the installed app, which always starts at "/", can come back here.
-    rememberGroup({ token, name: fresh.group.name });
+    rememberGroup({ token: requestedToken, name: fresh.group.name });
   }, [api, token]);
 
   useEffect(() => {
     let cancelled = false;
     setData(null);
     setError(null);
+    setViewerId(null);
+    const expectedRequestId = requestIdRef.current + 1;
     reload().catch((e: unknown) => {
+      if (cancelled || !mountedRef.current || activeTokenRef.current !== token || requestIdRef.current !== expectedRequestId) return;
       const message = e instanceof Error ? e.message : String(e);
       // A link that matches no group must not be reopened automatically.
       // Other failures (e.g. no connection) keep the group remembered.
       if (message === 'Unknown group link') forgetGroup(token);
-      if (!cancelled) setError(message);
+      setError(message);
     });
     return () => {
       cancelled = true;
@@ -84,10 +117,15 @@ export function GroupProvider({ token, api, children }: { token: string; api: Da
   }, [reload, token]);
 
   const mutate = useCallback(
-    async <T,>(change: (api: DataApi, token: string) => Promise<T>): Promise<T> => {
-      const result = await change(api, token);
-      await reload();
-      return result;
+    async <T,>(change: (api: DataApi, token: string) => Promise<T>, options?: { reloadOnError?: boolean }): Promise<T> => {
+      try {
+        const result = await change(api, token);
+        await reload();
+        return result;
+      } catch (err) {
+        if (options?.reloadOnError) await reload().catch(() => {});
+        throw err;
+      }
     },
     [api, token, reload],
   );
@@ -108,7 +146,7 @@ export function GroupProvider({ token, api, children }: { token: string; api: Da
       setViewer: (memberId) => {
         setViewerId(memberId);
         try {
-          window.localStorage.setItem(viewerKey(data.group.id), memberId);
+          defaultStorage()?.setItem(viewerKey(data.group.id), memberId);
         } catch {
           // Private browsing: the choice just lasts for this visit.
         }

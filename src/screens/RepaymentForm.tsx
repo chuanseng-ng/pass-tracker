@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Choice, HeaderLink, Note, Screen, TextField, friendlyError } from '../components/ui';
 import { computeLedger, currenciesInUse } from '../core/ledger';
@@ -42,6 +42,12 @@ export function RepaymentForm() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // What each pair owes leaving out the repayment being edited.
+  const baseLedger = useMemo(
+    () => computeLedger({ ...data, repayments: data.repayments.filter((r) => r.id !== editing?.id) }, today),
+    [data, editing?.id, today],
+  );
+
   if (id && !editing) {
     return (
       <Screen title="Repayment not found" base={base} action={<HeaderLink to={`${base}/settle`}>Back</HeaderLink>}>
@@ -62,8 +68,7 @@ export function RepaymentForm() {
   // What the payer owes the receiver in this currency, leaving out the repayment being edited.
   const owedIn = (code: string): number => {
     if (!fromId || !toId || fromId === toId) return 0;
-    const ledger = computeLedger({ ...data, repayments: data.repayments.filter((r) => r.id !== editing?.id) }, today);
-    return ledger.debts.find((d) => d.debtorId === fromId && d.creditorId === toId && d.currency === code)?.amountCents ?? 0;
+    return baseLedger.debts.find((d) => d.debtorId === fromId && d.creditorId === toId && d.currency === code)?.amountCents ?? 0;
   };
   const owed = owedIn(currency);
   /** An amount typed in one currency means nothing in another, so start again from what is owed in the new one. */

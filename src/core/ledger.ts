@@ -488,9 +488,15 @@ export function computeLedger(
   const shortfalls: Shortfall[] = [];
   const owed = new Map<string, Frac>(); // "debtor|creditor|currency" -> exact minor units
   const lineMap = new Map<string, DebtLine>();
+  const linesByPair = new Map<string, DebtLine[]>();
   const unpricedMap = new Map<string, UnpricedDebt>();
+  const unpricedByPair = new Map<string, UnpricedDebt[]>();
   // Every pair of people with something between them in a currency: "a|b|currency", a < b.
   const pairs = new Map<string, { a: string; b: string; currency: string }>();
+  const canonicalPairKey = (x: string, y: string, currency: string) => {
+    const [a, b] = x < y ? [x, y] : [y, x];
+    return key(a, b, currency);
+  };
   const notePair = (x: string, y: string, currency: string) => {
     if (x === y) return;
     const [a, b] = x < y ? [x, y] : [y, x];
@@ -521,19 +527,24 @@ export function computeLedger(
       // The price is in the currency of the gym the batch was bought at.
       const currency = currencyOfGym(p.gym_id);
       notePair(use.used_by_id, use.owner_id, currency);
+      const canonical = canonicalPairKey(use.used_by_id, use.owner_id, currency);
       if (p.total_price_cents === null) {
         const k = key(use.used_by_id, use.owner_id, p.id);
         const existing = unpricedMap.get(k);
         if (existing) existing.passCount += take;
         else {
-          unpricedMap.set(k, {
+          const entry: UnpricedDebt = {
             debtorId: use.used_by_id,
             creditorId: use.owner_id,
             gymId: p.gym_id,
             currency,
             purchaseId: p.id,
             passCount: take,
-          });
+          };
+          unpricedMap.set(k, entry);
+          const list = unpricedByPair.get(canonical);
+          if (list) list.push(entry);
+          else unpricedByPair.set(canonical, [entry]);
         }
       } else {
         const unit = frac(p.total_price_cents, p.pass_count);
@@ -544,14 +555,18 @@ export function computeLedger(
         const line = lineMap.get(lineKey);
         if (line) line.passCount += take;
         else {
-          lineMap.set(lineKey, {
+          const entry: DebtLine = {
             debtorId: use.used_by_id,
             creditorId: use.owner_id,
             gymId: p.gym_id,
             currency,
             passCount: take,
             unitPriceCents: Number(unit.n) / Number(unit.d),
-          });
+          };
+          lineMap.set(lineKey, entry);
+          const list = linesByPair.get(canonical);
+          if (list) list.push(entry);
+          else linesByPair.set(canonical, [entry]);
         }
       }
     }
@@ -615,15 +630,13 @@ export function computeLedger(
   }
 
   const debts: PairDebt[] = [];
-  for (const { a, b, currency } of pairs.values()) {
-    const between = (x: { debtorId: string; creditorId: string; currency: string }) =>
-      x.currency === currency && ((x.debtorId === a && x.creditorId === b) || (x.debtorId === b && x.creditorId === a));
+  for (const [canonical, { a, b, currency }] of pairs) {
     const aOwesB = sub(
       add(owed.get(key(a, b, currency)) ?? ZERO, frac(repaid.get(key(b, a, currency)) ?? 0)),
       add(owed.get(key(b, a, currency)) ?? ZERO, frac(repaid.get(key(a, b, currency)) ?? 0)),
     );
     const net = roundFrac(aOwesB);
-    const unpriced = [...unpricedMap.values()].filter(between);
+    const unpriced = unpricedByPair.get(canonical) ?? [];
     if (net === 0 && unpriced.length === 0) continue;
     // With nothing priced outstanding, point the pair the way the unpriced passes go.
     const aIsDebtor = net > 0 || (net === 0 && unpriced[0].debtorId === a);
@@ -633,7 +646,7 @@ export function computeLedger(
       creditorId,
       currency,
       amountCents: Math.abs(net),
-      lines: [...lineMap.values()].filter(between),
+      lines: linesByPair.get(canonical) ?? [],
       repaidByDebtorCents: repaid.get(key(debtorId, creditorId, currency)) ?? 0,
       repaidByCreditorCents: repaid.get(key(creditorId, debtorId, currency)) ?? 0,
       unpriced,
@@ -728,8 +741,10 @@ export function memberSummary(ledger: Ledger, memberId: string): MemberSummary[]
  * show the "X will owe Y" note. Imported history is never blocked by this;
  * it only guards the form.
  */
+const PREVIEW_SENTINEL = '\uffff';
+
 export function previewUse(rows: LedgerRows, candidate: UseCandidate, today: ISODate): UsePreview {
-  const PREVIEW_ID = candidate.id ?? '￿-preview';
+  const PREVIEW_ID = candidate.id ?? `${PREVIEW_SENTINEL}-preview`;
   const existing = candidate.id ? rows.uses.find((u) => u.id === candidate.id) : undefined;
   const otherUses = rows.uses.filter((u) => u.id !== candidate.id);
   const sameOwnerGym = (s: Shortfall) => s.ownerId === candidate.owner_id && s.gymId === candidate.gym_id;
@@ -747,7 +762,7 @@ export function previewUse(rows: LedgerRows, candidate: UseCandidate, today: ISO
     used_on: candidate.used_on,
     pass_count: candidate.pass_count,
     // A new use sorts after everything already entered for the same day.
-    created_at: existing?.created_at ?? '￿',
+    created_at: existing?.created_at ?? PREVIEW_SENTINEL,
   };
   const after = computeLedger({ ...rows, uses: [...otherUses, use] }, today);
   const result = after.useResults.get(PREVIEW_ID)!;

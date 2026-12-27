@@ -16,6 +16,7 @@
  */
 import { addDays, daysBetween, type AttendanceStatus, type ISODate, type Session, type SessionAttendee, type Use } from '../core/ledger';
 import { addMonths, daysInMonth, formatDate, formatDayMonth, formatLongDate, monthStart, plural, sameMonth, weekdayIndex } from './dates';
+import { joinList } from './format';
 
 /** The fields of a use the calendar reads. */
 export type CalendarUse = Pick<Use, 'id' | 'gym_id' | 'outlet_id' | 'used_by_id' | 'used_on' | 'pass_count' | 'created_at'> &
@@ -140,11 +141,6 @@ export function dotsFor<T = string>(gymIds: readonly T[], max: number = MAX_DOTS
   return { shown, more: gymIds.length - shown.length };
 }
 
-/** "BM", "BM and Climba", "BM, Climba and Boruda" */
-function listNames(names: readonly string[]): string {
-  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-}
-
 /**
  * The accessible name of a day: "Tuesday 17 November, climbed at BM and
  * Climba", "Saturday 5 December, planned at BFF", or both. `gymNames` are the
@@ -153,9 +149,9 @@ function listNames(names: readonly string[]): string {
  */
 export function dayLabel(date: ISODate, gymNames: readonly string[], today: ISODate, plannedNames: readonly string[] = []): string {
   const when = formatLongDate(date) + (date === today ? ', today' : '');
-  const planned = plannedNames.length > 0 ? `, planned at ${listNames(plannedNames)}` : '';
+  const planned = plannedNames.length > 0 ? `, planned at ${joinList(plannedNames)}` : '';
   if (gymNames.length === 0) return planned ? when + planned : `${when}, no climbing logged`;
-  return `${when}, climbed at ${listNames(gymNames)}${planned}`;
+  return `${when}, climbed at ${joinList(gymNames)}${planned}`;
 }
 
 /**
@@ -328,6 +324,14 @@ export function sessionOfUses(
   sessions: readonly Pick<Session, 'id' | 'gym_id' | 'session_date'>[],
 ): Map<string, string> {
   const byId = new Map(sessions.map((s) => [s.id, s]));
+  const byGymDate = new Map<string, Pick<Session, 'id' | 'gym_id' | 'session_date'>[]>();
+  for (const s of sessions) {
+    if (s.gym_id === null) continue;
+    const k = `${s.gym_id}\u0000${s.session_date}`;
+    const list = byGymDate.get(k);
+    if (list) list.push(s);
+    else byGymDate.set(k, [s]);
+  }
   const assigned = new Map<string, string>();
   for (const use of uses) {
     const linked = use.session_id ? byId.get(use.session_id) : undefined;
@@ -335,8 +339,8 @@ export function sessionOfUses(
       assigned.set(use.id, linked.id);
       continue;
     }
-    const sameDay = sessions.filter((s) => s.gym_id === use.gym_id && s.session_date === use.used_on);
-    if (sameDay.length === 1) assigned.set(use.id, sameDay[0].id);
+    const sameDay = byGymDate.get(`${use.gym_id}\u0000${use.used_on}`);
+    if (sameDay?.length === 1) assigned.set(use.id, sameDay[0].id);
   }
   return assigned;
 }

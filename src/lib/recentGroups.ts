@@ -18,16 +18,10 @@ export interface RecentGroup {
 export const RECENT_GROUPS_KEY = 'pass-tracker:groups';
 export const MAX_RECENT_GROUPS = 8;
 
+import { defaultStorage } from './storage';
+
 type ReadStorage = Pick<Storage, 'getItem'>;
 type ReadWriteStorage = Pick<Storage, 'getItem' | 'setItem'>;
-
-function defaultStorage(): Storage | undefined {
-  try {
-    return typeof window === 'undefined' ? undefined : window.localStorage;
-  } catch {
-    return undefined; // storage blocked, e.g. some private windows
-  }
-}
 
 function isRecentGroup(value: unknown): value is RecentGroup {
   if (typeof value !== 'object' || value === null) return false;

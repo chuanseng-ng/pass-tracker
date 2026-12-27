@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as ledgerModule from '../core/ledger';
 import { addDays } from '../core/ledger';
 import { todayISO } from '../lib/dates';
 import { makeGroup, type TestGroup } from '../test/harness';
@@ -414,4 +415,18 @@ describe('Log a use', () => {
       expect(screen.queryByText(/more than were available/)).not.toBeInTheDocument();
     });
   });
+
+  it('does not recompute previewUse while typing into the Comment field', async () => {
+    const user = userEvent.setup();
+    await anaBuys(10);
+    const spy = vi.spyOn(ledgerModule, 'previewUse');
+    group.open('/use');
+    await screen.findByRole('heading', { name: 'Log a use' });
+    const callsBefore = spy.mock.calls.length;
+    expect(callsBefore).toBeGreaterThan(0);
+
+    await user.type(screen.getByLabelText('Comment (optional)'), 'Sold to friend');
+    expect(spy.mock.calls.length).toBe(callsBefore);
+  });
 });
+

@@ -1414,3 +1414,66 @@ describe('currency helpers and locks', () => {
     expect(mainCurrencyLocked(multi({ repayments: [repayment({ id: 'r' })] }))).toBe(true);
   });
 });
+
+describe('indexed pair debt and unpriced isolation', () => {
+  it('isolates priced lines and unpriced entries cleanly across multiple pairs and currencies', () => {
+    const ledger = computeLedger(
+      multi({
+        purchases: [
+          purchase({ id: 'ana-sg', owner_id: ANA, gym_id: G1, pass_count: 10, total_price_cents: 10000 }),
+          purchase({ id: 'ben-sg', owner_id: BEN, gym_id: G1, pass_count: 10, total_price_cents: null }),
+          purchase({ id: 'ana-my', owner_id: ANA, gym_id: KL, pass_count: 10, total_price_cents: 20000 }),
+          purchase({ id: 'cho-my', owner_id: CHO, gym_id: KL, pass_count: 10, total_price_cents: null }),
+        ],
+        uses: [
+          use({ id: 'u1', owner_id: ANA, used_by_id: BEN, gym_id: G1, pass_count: 1 }),
+          use({ id: 'u2', owner_id: BEN, used_by_id: ANA, gym_id: G1, pass_count: 2 }),
+          use({ id: 'u3', owner_id: ANA, used_by_id: CHO, gym_id: KL, pass_count: 1 }),
+          use({ id: 'u4', owner_id: CHO, used_by_id: BEN, gym_id: KL, pass_count: 3 }),
+        ],
+      }),
+      TODAY,
+    );
+    const find = (a: string, b: string, currency: string) =>
+      ledger.debts.find(
+        (d) => d.currency === currency && ((d.debtorId === a && d.creditorId === b) || (d.debtorId === b && d.creditorId === a)),
+      );
+    expect(find(ANA, BEN, 'SGD')).toMatchObject({
+      debtorId: BEN,
+      creditorId: ANA,
+      amountCents: 1000,
+      lines: [{ debtorId: BEN, creditorId: ANA, gymId: G1, currency: 'SGD', passCount: 1 }],
+      unpriced: [{ debtorId: ANA, creditorId: BEN, gymId: G1, currency: 'SGD', purchaseId: 'ben-sg', passCount: 2 }],
+    });
+    expect(find(ANA, CHO, 'MYR')).toMatchObject({
+      debtorId: CHO,
+      creditorId: ANA,
+      amountCents: 2000,
+      lines: [{ debtorId: CHO, creditorId: ANA, gymId: KL, currency: 'MYR', passCount: 1 }],
+      unpriced: [],
+    });
+    expect(find(BEN, CHO, 'MYR')).toMatchObject({
+      debtorId: BEN,
+      creditorId: CHO,
+      amountCents: 0,
+      lines: [],
+      unpriced: [{ debtorId: BEN, creditorId: CHO, gymId: KL, currency: 'MYR', purchaseId: 'cho-my', passCount: 3 }],
+    });
+  });
+
+  it('orders a new previewed use after existing uses on the same day', () => {
+    const data = rows({
+      purchases: [
+        purchase({ id: 'soon', pass_count: 1, total_price_cents: 1000, expires_on: '2030-06-01' }),
+        purchase({ id: 'later', pass_count: 1, total_price_cents: 2500, expires_on: '2030-12-01' }),
+      ],
+      uses: [use({ id: 'existing', used_on: '2030-03-01', used_by_id: ANA, pass_count: 1, created_at: '2030-03-01T23:59:59Z' })],
+    });
+    // Existing use draws from 'soon' (1000); new previewed use on the same day draws from 'later' (2500).
+    expect(previewUse(data, { gym_id: G1, owner_id: ANA, used_by_id: BEN, used_on: '2030-03-01', pass_count: 1 }, TODAY)).toMatchObject({
+      ok: true,
+      costCents: 2500,
+    });
+  });
+});
+

@@ -13,6 +13,7 @@ import { SessionForm } from './screens/SessionForm';
 import { Settings } from './screens/Settings';
 import { Settle } from './screens/Settle';
 import { UseForm } from './screens/UseForm';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { GroupProvider } from './state/GroupContext';
 
 function GroupRoutes({ api }: { api: DataApi }) {
@@ -46,13 +47,13 @@ function GroupRoutes({ api }: { api: DataApi }) {
 /** The whole app. The data backend is passed in so tests can supply their own. */
 export function App({ api, localOnly = false }: { api: DataApi; localOnly?: boolean }) {
   return (
-    <>
+    <ErrorBoundary>
       {localOnly && <div className="banner">Development mode: data is stored only in this browser.</div>}
       <Routes>
         <Route path="/" element={<Landing api={api} localOnly={localOnly} />} />
         <Route path="/g/:token/*" element={<GroupRoutes api={api} />} />
         <Route path="*" element={<Landing api={api} localOnly={localOnly} />} />
       </Routes>
-    </>
+    </ErrorBoundary>
   );
 }

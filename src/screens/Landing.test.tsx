@@ -97,3 +97,36 @@ describe('remembering the group', () => {
     expect(await screen.findByRole('heading', { name: 'Your groups on this device' })).toBeInTheDocument();
   });
 });
+
+describe('creating a group and copying its link', () => {
+  async function createNewGroup(user: ReturnType<typeof userEvent.setup>) {
+    await openAt('/?start');
+    await user.type(screen.getByLabelText('Group name'), 'Friday Crew');
+    await user.type(screen.getByLabelText('Person 1'), 'Ana');
+    await user.click(screen.getByRole('button', { name: 'Create group' }));
+    await screen.findByRole('heading', { name: 'Friday Crew is ready' });
+  }
+
+  it('confirms when Copy link succeeds', async () => {
+    const user = userEvent.setup();
+    await createNewGroup(user);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async () => {} },
+    });
+    await user.click(screen.getByRole('button', { name: 'Copy link' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Link copied.');
+  });
+
+  it('shows a warning when Copy link is blocked', async () => {
+    const user = userEvent.setup();
+    await createNewGroup(user);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async () => Promise.reject(new Error('denied')) },
+    });
+    await user.click(screen.getByRole('button', { name: 'Copy link' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t copy automatically');
+  });
+});
+

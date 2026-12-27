@@ -512,3 +512,24 @@ describe('the day a month opens on', () => {
     expect(defaultSelectedDay('2027-02-01', TODAY, days.keys())).toBeNull();
   });
 });
+
+describe('sessionOfUses with one-time places alongside gym sessions', () => {
+  it('ignores one-time place sessions (gym_id: null) and matches unique gym/date sessions', () => {
+    const sessions = [
+      place('trip', '2026-12-05'),
+      session('hall-day', '2026-12-05', { gym_id: HALL }),
+      session('lab-am', '2026-12-05', { gym_id: LAB, start_time: '09:00' }),
+      session('lab-pm', '2026-12-05', { gym_id: LAB, start_time: '19:00' }),
+    ];
+    const uses = [
+      use('u-hall', '2026-12-05', HALL, ANA),
+      use('u-lab-loose', '2026-12-05', LAB, BEN),
+      use('u-lab-linked', '2026-12-05', LAB, CHO, { session_id: 'lab-pm' }),
+    ];
+    const assigned = sessionOfUses(uses, sessions);
+    expect(assigned.get('u-hall')).toBe('hall-day');
+    expect(assigned.has('u-lab-loose')).toBe(false);
+    expect(assigned.get('u-lab-linked')).toBe('lab-pm');
+  });
+});
+

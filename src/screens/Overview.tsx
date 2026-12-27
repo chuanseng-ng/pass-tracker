@@ -1,11 +1,7 @@
 import { Ticket } from '../components/PunchCard';
 import { HeaderLink, Screen } from '../components/ui';
+import { joinList } from '../lib/format';
 import { useGroup } from '../state/GroupContext';
-
-function listNames(names: string[]): string {
-  if (names.length <= 1) return names.join('');
-  return `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
-}
 
 export function Overview() {
   const { token, data, ledger, gymColor } = useGroup();
@@ -45,7 +41,7 @@ export function Overview() {
       ))}
       {withPasses.length === 0 && <p className="muted">Nobody has any passes left.</p>}
       {empty.length > 0 && withPasses.length > 0 && (
-        <p className="sub">No passes left at {listNames(empty.map((g) => g.gym.name))}.</p>
+        <p className="sub">No passes left at {joinList(empty.map((g) => g.gym.name), 'or')}.</p>
       )}
     </Screen>
   );
