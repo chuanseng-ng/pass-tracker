@@ -92,7 +92,7 @@ export function Plan() {
     if (!focusNext.current) return;
     grid.current?.querySelector<HTMLElement>(`[data-date="${focusNext.current}"]`)?.focus();
     focusNext.current = null;
-  });
+  }, [month, cursor]);
 
   const showMonth = (next: string) => {
     setMonth(next);

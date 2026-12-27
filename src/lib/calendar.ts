@@ -324,6 +324,14 @@ export function sessionOfUses(
   sessions: readonly Pick<Session, 'id' | 'gym_id' | 'session_date'>[],
 ): Map<string, string> {
   const byId = new Map(sessions.map((s) => [s.id, s]));
+  const byGymDate = new Map<string, Pick<Session, 'id' | 'gym_id' | 'session_date'>[]>();
+  for (const s of sessions) {
+    if (s.gym_id === null) continue;
+    const k = `${s.gym_id}\u0000${s.session_date}`;
+    const list = byGymDate.get(k);
+    if (list) list.push(s);
+    else byGymDate.set(k, [s]);
+  }
   const assigned = new Map<string, string>();
   for (const use of uses) {
     const linked = use.session_id ? byId.get(use.session_id) : undefined;
@@ -331,8 +339,8 @@ export function sessionOfUses(
       assigned.set(use.id, linked.id);
       continue;
     }
-    const sameDay = sessions.filter((s) => s.gym_id === use.gym_id && s.session_date === use.used_on);
-    if (sameDay.length === 1) assigned.set(use.id, sameDay[0].id);
+    const sameDay = byGymDate.get(`${use.gym_id}\u0000${use.used_on}`);
+    if (sameDay?.length === 1) assigned.set(use.id, sameDay[0].id);
   }
   return assigned;
 }

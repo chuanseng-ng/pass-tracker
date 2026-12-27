@@ -147,7 +147,23 @@ export function UseForm() {
     });
   }
 
-  if (id && !editing) {
+  const { gymId, outletId, ownerId, climberId, count, date, comment } = form;
+  const outside = climberId === OUTSIDE;
+  const usedById = outside ? null : climberId;
+  /** A pass from outside the group: the visit is recorded and nothing else changes. */
+  const ownPass = ownerId === OUTSIDE;
+  const dateOk = isISODate(date);
+  const ready = Boolean(gymId && ownerId && climberId && dateOk);
+  const missingEntry = Boolean(id && !editing);
+  const preview = useMemo(
+    () =>
+      !missingEntry && ready && !ownPass
+        ? previewUse(data, { id: editing?.id, gym_id: gymId, owner_id: ownerId, used_by_id: usedById, used_on: date, pass_count: count }, today)
+        : null,
+    [missingEntry, ready, ownPass, data, editing?.id, gymId, ownerId, usedById, date, count, today],
+  );
+
+  if (missingEntry) {
     return (
       <Screen title="Entry not found" base={base} action={<HeaderLink to={`${base}/history`}>Back</HeaderLink>}>
         <p className="muted">This use no longer exists. Someone may have deleted it.</p>
@@ -155,19 +171,9 @@ export function UseForm() {
     );
   }
 
-  const { gymId, outletId, ownerId, climberId, count, date, comment } = form;
-  const outside = climberId === OUTSIDE;
-  const usedById = outside ? null : climberId;
-  /** A pass from outside the group: the visit is recorded and nothing else changes. */
-  const ownPass = ownerId === OUTSIDE;
   const owners = holders(gymId);
   const withoutPasses = activeMembers.filter((m) => !owners.some((o) => o.id === m.id));
   const climbers = data.members.filter((m) => m.active || m.id === climberId);
-  const dateOk = isISODate(date);
-  const ready = Boolean(gymId && ownerId && climberId && dateOk);
-  const preview = ready && !ownPass
-    ? previewUse(data, { id: editing?.id, gym_id: gymId, owner_id: ownerId, used_by_id: usedById, used_on: date, pass_count: count }, today)
-    : null;
   const note = ownPass
     ? ready
       ? {
