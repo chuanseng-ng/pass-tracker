@@ -1,281 +1,191 @@
 # Deploying pass-tracker
 
-The app has two parts to put online:
+Pass tracker has two parts to put online—both fit comfortably on free plans:
 
-- **The database**: a Supabase project (free plan is enough).
-- **The website**: static files on Cloudflare, plus one small Worker that
-  serves the personal calendar feeds (free plan is enough). Both are
-  published together by the same command.
+- **Database**: a [Supabase](https://supabase.com) Postgres project.
+- **Website & Calendar Feed Worker**: static files plus one small Cloudflare Worker serving `/feed/<key>.ics`, deployed together by a single command.
+- **Optional keep-alive**: a twice-weekly GitHub Actions ping to stop free-plan Supabase projects from pausing during quiet weeks.
 
-Plus one optional extra: a scheduled job on GitHub that stops Supabase pausing
-the project when nobody uses it for a while.
+## Prerequisites
 
-You need Node 22+, this repository cloned, and `npm install` done. Dashboard
-labels below are as of late 2026 and may be worded slightly differently.
+- **Node 22+**, this repository cloned, and `npm install` completed.
+- Free accounts on [Supabase](https://supabase.com) and [Cloudflare](https://dash.cloudflare.com).
 
-## 1. Create the Supabase project
+*Dashboard labels below reflect late 2026 UI and may vary slightly.*
 
-1. Sign in at <https://supabase.com> and create a **new project**. Pick the
-   region nearest the group (Singapore: `ap-southeast-1`). Set a database
-   password and keep it; step 2 asks for it.
-2. Note the **project ref**: the 20-character id in the dashboard URL
-   (`https://supabase.com/dashboard/project/<project-ref>`).
+## Contents
 
-## 2. Create the tables and functions
+1. [Create the Supabase Project](#1-create-the-supabase-project)
+2. [Apply Database Migrations](#2-apply-database-migrations)
+3. [Copy Your Supabase URL & Anon Key](#3-copy-your-supabase-url--anon-key)
+4. [Deploy to Cloudflare Workers](#4-deploy-to-cloudflare-workers)
+5. [Verify the Live Site & Calendar Feed](#5-verify-the-live-site--calendar-feed)
+6. [Keep Free-Plan Supabase Awake (Optional)](#6-keep-free-plan-supabase-awake-optional)
+7. [CI & Updating Later](#7-ci--updating-later)
 
-From the repository folder:
+---
+
+## 1. Create the Supabase Project
+
+1. Sign in at <https://supabase.com> and create a **new project**. Pick the region nearest your group (e.g. Singapore: `ap-southeast-1`) and save the database password for step 2.
+2. Note the **project ref**: the 20-character ID in the dashboard URL (`https://supabase.com/dashboard/project/<project-ref>`).
+
+---
+
+## 2. Apply Database Migrations
+
+From the repository root:
 
 ```sh
 npx supabase login
-```
-
-```sh
 npx supabase link --project-ref <project-ref>
-```
-
-```sh
 npx supabase db push
 ```
 
-`db push` lists the migrations in `supabase/migrations/` and applies them
-after you confirm. Run the same command again after any future change to that
-folder.
+`db push` lists every migration in `supabase/migrations/` and applies them after confirmation. Re-run `npx supabase db push` whenever future updates add migrations.
 
-## 3. Get the two values the app needs
+---
 
-In the Supabase dashboard open **Project Settings → API** (also under the
-**Connect** button) and copy:
+## 3. Copy Your Supabase URL & Anon Key
 
-- **Project URL**, like `https://<project-ref>.supabase.co`
-- the **anon** key (shown as the **publishable** key on newer projects)
+In the Supabase dashboard, open **Project Settings → API** (or click **Connect**) and copy:
 
-The anon/publishable key is meant to be public: it ends up in the website's
-JavaScript. Never use the `service_role` / secret key anywhere in this project.
+- **Project URL**: `https://<project-ref>.supabase.co`
+- **anon / publishable key**
 
-Check the database answers before going further:
+> [!CAUTION]
+> The `anon` / publishable key is designed to be public (it is bundled into the browser app). **Never use the `service_role` / secret key anywhere in this project.**
+
+Verify the database responds before deploying the site:
 
 ```sh
-curl -X POST "https://<project-ref>.supabase.co/rest/v1/rpc/keep_alive" -H "apikey: <anon key>" -H "Content-Type: application/json" -d '{}'
+curl -X POST "https://<project-ref>.supabase.co/rest/v1/rpc/keep_alive" \
+  -H "apikey: <anon key>" \
+  -H "Content-Type: application/json" \
+  -d '{}'
 ```
 
-It should print a timestamp in quotes. If it says the function was not found,
-step 2 did not run against this project. If it says the schema is not exposed,
-enable the Data API for the `public` schema under **Project Settings → API**.
+You should get a quoted ISO timestamp. If it reports function not found, step 2 did not run against this project; if it says the schema is not exposed, enable the Data API for `public` under **Project Settings → API**.
 
-## 4. Put the website on Cloudflare
+---
 
-The repository already has the host configuration:
+## 4. Deploy to Cloudflare Workers
 
-- `wrangler.jsonc` publishes `dist/` and serves `index.html` for unknown
-  paths, which group links (`/g/<token>`) need. It also publishes the Worker
-  in `worker/`, which answers `/feed/<key>.ics` (a member's calendar feed) and
-  nothing else; every other address is served from `dist/` without running
-  it.
-- `public/_headers` sets caching and basic security headers.
+Host configuration is already committed:
+- `wrangler.jsonc` publishes `dist/` with SPA fallback (`index.html` for `/g/<token>`), enables Workers observability (logs & traces), and runs `worker/index.ts` only for `/feed/*`.
+- `public/_headers` sets caching (`/sw.js` `no-cache`, `/assets/*` immutable) and security headers.
 - `.nvmrc` pins Node 22 for hosted builds.
 
-Create a free account at <https://dash.cloudflare.com>, then use **one** of
-the two ways below. The Supabase values are baked in **at build time**, so
-they must be set wherever `npm run build` runs.
-
-**The Worker needs no settings of its own.** It has to reach Supabase too, so
-`npm run build` also writes the same two values to `dist/feed-config.json`,
-and the Worker reads them from there. There are no Worker variables or secrets
-to add in the Cloudflare dashboard, and the steps below are the same as they
-were before the calendar feed existed. (Both values are public: they are
-already inside the website's JavaScript.)
+> [!TIP]
+> **No extra Worker secrets or variables needed.** `npm run build` embeds `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` into the app and also writes `dist/feed-config.json`, which the calendar feed Worker reads via its `ASSETS` binding.
 
 <details>
-<summary>Optional: giving the Worker its own values</summary>
+<summary>Optional: overriding Supabase settings on the Worker</summary>
 
-If the Worker variables `SUPABASE_URL` and `SUPABASE_ANON_KEY` are **both**
-set (Cloudflare dashboard: the Worker → **Settings → Variables and Secrets**,
-or a `vars` block in `wrangler.jsonc`), the Worker uses them instead of
-`dist/feed-config.json`. You only need this if the feed should read from a
-different Supabase project than the one the site was built for. Never put the
-`service_role` key there.
+If both Worker variables `SUPABASE_URL` and `SUPABASE_ANON_KEY` are set (Cloudflare dashboard → Worker → **Settings → Variables and Secrets**, or a `vars` block in `wrangler.jsonc`), the Worker uses them instead of `dist/feed-config.json`. Only needed if the feed should target a different Supabase project than the built app. Never store `service_role` there.
 
 </details>
 
-### Option A: deploy from your own machine (simplest)
+Choose **Option A** (manual CLI) or **Option B** (auto-deploy on push to `main`).
 
-1. Create a file named `.env.production.local` in the repository folder (it is
-   git-ignored):
+### Option A: Deploy from Your Machine (Simplest)
 
-   ```
+1. Create `.env.production.local` in the repository root (git-ignored):
+
+   ```env
    VITE_SUPABASE_URL=https://<project-ref>.supabase.co
    VITE_SUPABASE_ANON_KEY=<anon key>
    ```
 
-2. Build and publish:
+2. Build and deploy:
 
    ```sh
    npm run build
-   ```
-
-   ```sh
    npx wrangler deploy
    ```
 
-   The first run opens a browser to sign in to Cloudflare. When it finishes it
-   prints the site address, like `https://pass-tracker.<your-subdomain>.workers.dev`.
-   The output now also lists a binding called `ASSETS`; that is the Worker's
-   access to the static files and is expected.
+   The first run opens a browser to log in to Cloudflare and prints your live URL (e.g. `https://pass-tracker.<subdomain>.workers.dev`) along with the expected `ASSETS` binding. To ship updates later, pull `main` and re-run both commands (always run `npm run build` before `npx wrangler deploy`).
 
-To release a new version later, pull the latest code and run the same two
-commands.
+### Option B: Auto-Deploy on Every Push to `main`
 
-**What the calendar feed changes here: nothing.** The same file and the same
-two commands publish the site and the Worker. Always run `npm run build`
-before `npx wrangler deploy`, as before: the Worker reads its Supabase values
-from the build.
+1. In Cloudflare dashboard: **Workers & Pages → Create → Import a repository** and select `pass-tracker`.
+2. Set **Build command** to `npm run build` and **Deploy command** to `npx wrangler deploy`.
+3. Add two **build variables**: `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (from step 3).
+4. Save and deploy. Every push to `main` now rebuilds and publishes both the app and the feed Worker.
 
-### Option B: deploy automatically on every push to `main`
+If either build variable is missing, the site reports *"no backend is configured"* and `/feed/*` answers `503`.
 
-1. In the Cloudflare dashboard: **Workers & Pages → Create → Import a
-   repository**, and choose `pass-tracker`.
-2. Set **Build command** to `npm run build` and **Deploy command** to
-   `npx wrangler deploy`.
-3. Under the build settings add two **build variables**:
-   `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, with the values from
-   step 3.
-4. Save and deploy. Every push to `main` now rebuilds and publishes.
+### Deploying on Another Host
 
-If a build variable is missing, the build still succeeds but the site shows
-"no backend is configured", and calendar feed addresses answer "The calendar
-feed is not set up on this site" (status 503).
+Any static host works for the app itself (build `npm run build`, publish `dist`, set the two `VITE_` build variables, serve over HTTPS with SPA fallback to `index.html`). Only the **personal calendar feed** requires the Worker (`worker/feed.ts`, a standard `Request → Response` handler); on a static-only host, single-event `.ics` downloads, Google Calendar links, and **Share to chat** still work normally.
 
-**What the calendar feed changes here: nothing.** The build command, the
-deploy command and the two build variables stay as they are. Do not add the
-Supabase values as Worker variables or secrets; the build variables are
-enough. An existing project picks the Worker up on its next push to `main`.
+---
 
-### Another host
+## 5. Verify the Live Site & Calendar Feed
 
-Any static host works for the app itself. It needs: build command
-`npm run build`, publish folder `dist`, the two `VITE_` variables at build
-time, HTTPS, and a single-page-app fallback so every unknown path serves
-`index.html`.
-
-The **calendar feed** is the one part that is not static: on a host with no
-Worker the feed links in Settings lead nowhere. Everything else, including
-"Add to my calendar" and "Share to chat", still works. To have the feed on
-another host you would need to run `worker/feed.ts` (a standard
-`Request` → `Response` handler) in that host's own functions.
-
-## 5. Check the live site
-
-1. Open the site address and create a group.
-2. With the group open, **reload the page**. It should come back to the same
-   group. A "not found" page here means the single-page-app fallback is not
-   working.
-3. Open the group link on a phone and add it to the home screen.
-4. Check the calendar feed:
-   1. In the group, pick your name, open **Plan**, and plan a session (you are
-      marked Going).
-   2. Open **Settings**, scroll to **Calendar feed** and tap **Copy link**.
-   3. Open the copied link in a browser, or fetch it:
-
+1. Open your live URL and create a test group.
+2. **Reload the page** inside the group—it should reload the same group (a 404 means SPA fallback is misconfigured).
+3. Open the group link on a phone and add it to the Home Screen.
+4. Test the calendar feed:
+   1. Pick your name, open **Plan**, and create a session (you are marked Going).
+   2. Open **Settings → Calendar feed** and tap **Copy link**.
+   3. Fetch it:
       ```sh
       curl -i "https://<your site>/feed/<feed key>.ics"
       ```
+      Expect `200`, `content-type: text/calendar; charset=utf-8`, `BEGIN:VCALENDAR`, and a `SUMMARY:` line with your session's place.
+   4. Alter one character of the key and fetch again: expect `404`.
 
-      It should answer `200` with `content-type: text/calendar; charset=utf-8`
-      and text that starts with `BEGIN:VCALENDAR` and contains a `SUMMARY:`
-      line with the session's place.
-   4. Change one character of the key and fetch again: it should answer `404`.
+| Feed response | Likely cause & fix |
+| --- | --- |
+| App HTML instead of calendar text | Worker is not deployed (`wrangler.jsonc` changed or hosted on a static-only host). |
+| `503` *"not set up on this site"* | `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` were missing during `npm run build`. |
+| `502` *"could not be read just now"* | Worker couldn't reach Supabase, project is paused (step 6), or calendar migration is missing (`npx supabase db push`). |
+| `404` for a freshly copied link | Link was reset or the member was deactivated—copy again from Settings. |
 
-   | The feed answers | Meaning |
+*(A warning in **Settings → Calendar feed** also indicates pending database migrations.)*
+
+---
+
+## 6. Keep Free-Plan Supabase Awake (Optional)
+
+Supabase pauses free-plan projects after about a week of low activity (data is preserved until restored from the dashboard). See [Supabase free-project pausing docs](https://supabase.com/docs/guides/platform/free-project-pausing) for current rules.
+
+For quiet weeks, `.github/workflows/keep-alive.yml` calls `keep_alive()` twice a week (Mondays & Thursdays at 03:17 UTC). To enable it:
+
+1. In GitHub: **Settings → Secrets and variables → Actions → New repository secret**, and add:
+
+   | Secret name | Value |
    | --- | --- |
-   | The app's page (HTML) instead of calendar text | The Worker is not deployed: `wrangler.jsonc` was changed, or the site is on a host without it. |
-   | `503` "not set up on this site" | The build had no `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`. Set them and build again. |
-   | `502` "could not be read just now" | The Worker could not reach Supabase, or the calendar migration is missing: run `npx supabase db push`. A paused Supabase project also shows this (step 6). |
-   | `404` for a link copied a moment ago | The link was reset, or that member was deactivated. Copy it again from Settings. |
+   | `SUPABASE_URL` | Project URL from step 3 |
+   | `SUPABASE_ANON_KEY` | Anon / publishable key from step 3 |
 
-   Settings showing a warning instead of a link in **Calendar feed** also
-   means the database is missing the latest migration.
+2. Open **Actions → Keep Supabase awake → Run workflow** and confirm the log prints a timestamp. (Without secrets, the workflow succeeds and logs that nothing was pinged.)
 
-The group link is the only protection until logins are added: anyone who has
-it can read and change that group's data. Share it privately. A calendar feed
-link is different: it is a separate key per member that can only read that
-member's planned sessions, so it is safe to paste into a calendar service.
+> [!NOTE]
+> - This is a best-effort workaround; Supabase's only guaranteed option is a paid plan.
+> - The workflow must live on the default branch (`main`).
+> - GitHub disables scheduled workflows in **public** repos after 60 days without commits (GitHub emails you first; re-enable in the Actions tab). Private repos are unaffected.
 
-## 6. Stop Supabase pausing the project
+---
 
-Supabase pauses free-plan projects after about a week with too little database
-activity. A paused project keeps its data but the app stops working until
-someone presses **Restore** in the dashboard. Supabase emails a warning first.
-See <https://supabase.com/docs/guides/platform/free-project-pausing> for the
-current rules and how long a paused project can still be restored.
+## 7. CI & Updating Later
 
-If the group uses the app most weeks, normal use is probably enough. For the
-quiet weeks, `.github/workflows/keep-alive.yml` calls the database twice a
-week (Mondays and Thursdays, 03:17 UTC). The call runs `keep_alive()`, which
-reads one row, returns the time, and changes nothing.
+Every push to `main` and pull request runs `.github/workflows/ci.yml` (`typecheck`, `lint`, `npm test`, `npm run build`, `wrangler deploy --dry-run`, and Postgres 16 migration + SQL checks). CI only verifies—it does not block Cloudflare Option B from deploying a push to `main`, so check for a green tick before merging.
 
-To turn it on, in the GitHub repository open **Settings → Secrets and
-variables → Actions → New repository secret** and add:
-
-| Secret name | Value |
+| What changed | Command / action |
 | --- | --- |
-| `SUPABASE_URL` | the Project URL from step 3 |
-| `SUPABASE_ANON_KEY` | the anon / publishable key from step 3 |
+| Anything in `supabase/migrations/` | `npx supabase db push` |
+| App or Worker (`src/`, `worker/`, `public/`, `wrangler.jsonc`) | Option A: `npm run build && npx wrangler deploy` · Option B: push to `main` |
 
-Then open the **Actions** tab, choose **Keep Supabase awake**, and press
-**Run workflow** to test it. A green run whose log shows a timestamp means it
-worked. Without the secrets the job succeeds but only logs that nothing was
-pinged.
+> [!IMPORTANT]
+> **Always update the database first, then deploy the app.** Migrations preserve compatibility with older deployed clients; newer clients may rely on newer database functions. With Option B, run `npx supabase db push` before merging to `main` (or immediately after).
 
-Things to know:
+<details>
+<summary>Upgrading a deployment created before the calendar feed existed</summary>
 
-- **This is a workaround, not a guarantee.** Supabase does not document
-  exactly what counts as activity, and its only supported way to prevent
-  pausing is a paid plan. If the warning email still arrives, the ping is not
-  being counted: open the app, or upgrade.
-- **The workflow must be on the default branch** (`main`) for the schedule to
-  run.
-- **GitHub switches off scheduled workflows in a public repository after 60
-  days with no commits.** GitHub emails you first; re-enable it from the
-  Actions tab. A private repository is not affected.
-- **GitHub schedules can run late** by several minutes or occasionally skip a
-  run, which is why this pings twice a week rather than once.
+1. Run `npx supabase db push` (applies `20261205000000_calendar_feed.sql` and any newer migrations).
+2. Deploy the app normally—no new dashboard variables or commands are needed (`wrangler.jsonc` automatically attaches the feed Worker).
+3. Verify the feed using step 5.
 
-## Automatic checks before a release
-
-Every push to `main` and every pull request runs the **CI** workflow on
-GitHub (`.github/workflows/ci.yml`): typecheck, lint, the unit tests (the app
-and the calendar feed Worker), a production build, a dry run of the Worker
-bundle (`wrangler deploy --dry-run`, which uploads nothing), and the database
-checks against a throwaway PostgreSQL with every migration applied. It needs
-no secrets and never touches your Supabase project or your Cloudflare account. The result shows as the CI badge at the top of the README and under
-the repository's **Actions** tab.
-
-CI only checks; it does not deploy. A red CI run does not stop Cloudflare's
-Option B from publishing a push to `main`, so look at the result before
-merging, or merge through a pull request and wait for the green tick.
-
-## Updating later
-
-| What changed | What to run |
-| --- | --- |
-| Anything under `supabase/migrations/` | `npx supabase db push` |
-| The app, or the Worker (`worker/`, `wrangler.jsonc`) | Option A: `npm run build` then `npx wrangler deploy`. Option B: push to `main`. |
-
-When a release changes both, **update the database first**, then the app. New
-versions of the app may send things an older database does not accept, while
-database changes are written so that the previous version of the app keeps
-working. With Option B the app is published as soon as the change reaches
-`main`, so run `npx supabase db push` from the branch before merging it, or
-straight after.
-
-### Updating a site that was deployed before the calendar feed
-
-1. `npx supabase db push` (applies `20261205000000_calendar_feed.sql`).
-2. Deploy the app the way you already do (the table above). Nothing else:
-   no new variables, no new commands, no dashboard changes. The site turns
-   from "static files only" into "static files plus a Worker" by itself,
-   because `wrangler.jsonc` now names the Worker.
-3. Check the feed as in step 5.
-
-Until step 1 is done the rest of the app works as before, and **Calendar
-feed** in Settings shows a warning instead of a link.
+</details>
