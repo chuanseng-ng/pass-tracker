@@ -39,7 +39,15 @@ export const FEED_CONFIG_PATH = '/feed-config.json';
 /** How long a calendar app or browser may reuse a copy of the feed, in seconds. */
 export const FEED_MAX_AGE_SECONDS = 300;
 
+/** Maximum time to wait for Supabase before answering 502. */
+export const UPSTREAM_TIMEOUT_MS = 10_000;
+
 const FEED_PATH = /^\/feed\/([A-Za-z0-9]{32,128})\.ics$/;
+
+/** Structured diagnostic log for Workers Logs; never pass feed keys, URLs, or credentials. */
+function logError(event: string, detail?: Record<string, string | number>): void {
+  console.error(JSON.stringify({ event, ...detail }));
+}
 
 function plain(status: number, message: string, headers: Record<string, string> = {}): Response {
   return new Response(`${message}\n`, {
@@ -100,7 +108,10 @@ export async function handleRequest(
   if (request.method !== 'GET' && request.method !== 'HEAD') return plain(405, 'Method not allowed', { Allow: 'GET, HEAD' });
 
   const config = await readConfig(env, url.origin);
-  if (!config) return plain(503, 'The calendar feed is not set up on this site');
+  if (!config) {
+    logError('feed_config_missing');
+    return plain(503, 'The calendar feed is not set up on this site');
+  }
 
   let feed: unknown;
   try {
@@ -112,11 +123,16 @@ export async function handleRequest(
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ p_feed_key: match[1] }),
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
     // A failure is not "no such feed": saying 404 here would make calendar apps drop a feed that still exists.
-    if (!response.ok) return plain(502, 'The calendar feed could not be read just now');
+    if (!response.ok) {
+      logError('feed_upstream_http_error', { status: response.status });
+      return plain(502, 'The calendar feed could not be read just now');
+    }
     feed = await response.json();
-  } catch {
+  } catch (e: unknown) {
+    logError('feed_upstream_fetch_error', { error: e instanceof Error ? e.name : 'UnknownError' });
     return plain(502, 'The calendar feed could not be read just now');
   }
   if (!isFeed(feed)) return notFound();
