@@ -106,7 +106,7 @@ export function History() {
   }, [data, ledger, gym, person, kind, memberName, gymName, outletName, gymById]);
 
   return (
-    <Screen title="History" tab="history" base={base}>
+    <Screen title="History" eyebrow={data.group.name} tab="history" base={base}>
       <div className="filters">
         <label className="visually-hidden" htmlFor="filter-person">
           Person

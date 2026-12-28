@@ -127,7 +127,7 @@ export function Settings() {
   const exportSessionsCsv = () => download(buildSessionsCsv(data, today), '-sessions');
 
   return (
-    <Screen title="Settings" tab="settings" base={base}>
+    <Screen title="Settings" eyebrow={data.group.name} tab="settings" base={base}>
       <h2>Members</h2>
       <div className="card card-list">
         <div className="member-chips">

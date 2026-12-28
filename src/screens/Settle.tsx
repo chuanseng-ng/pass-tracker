@@ -43,7 +43,7 @@ export function Settle() {
   }
 
   return (
-    <Screen title="Settle up" tab="settle" base={base}>
+    <Screen title="Settle up" eyebrow={data.group.name} tab="settle" base={base}>
       <h2>Outstanding</h2>
       {ledger.debts.length === 0 && (
         <div className="card card-pad">
