@@ -19,7 +19,7 @@ export function ViewerPicker({ onDone }: { onDone?: () => void }) {
         </div>
       </header>
       <main className="page">
-        <p className="muted">Pick your name. This phone will remember it; you can switch any time from Home.</p>
+        <p className="muted">Pick your name. This device will remember it; you can switch any time from Home.</p>
         <div className="picker-list">
           {activeMembers.map((m) => (
             <button
@@ -86,6 +86,31 @@ export function Home() {
   const warnFrom = new Set(expiring.map((e) => e.gymId));
   const myShortfalls = ledger.shortfalls.filter((s) => s.ownerId === viewer.id).length;
 
+  const footer =
+    data.gyms.length === 0 ? (
+      <Link className="btn btn-primary" to={`${base}/settings/gym/new`}>
+        Add your first gym
+      </Link>
+    ) : withPasses.length === 0 ? (
+      <>
+        <Link className="btn btn-primary" to={`${base}/purchase`}>
+          Add purchase
+        </Link>
+        <Link className="btn btn-secondary" to={`${base}/use`}>
+          Log a use
+        </Link>
+      </>
+    ) : (
+      <>
+        <Link className="btn btn-primary" to={`${base}/use`}>
+          Log a use
+        </Link>
+        <Link className="btn btn-secondary" to={`${base}/purchase`}>
+          Add purchase
+        </Link>
+      </>
+    );
+
   return (
     <Screen
       title="My passes"
@@ -98,16 +123,7 @@ export function Home() {
           Viewing as {viewer.name}
         </button>
       }
-      footer={
-        <>
-          <Link className="btn btn-primary" to={`${base}/use`}>
-            Log a use
-          </Link>
-          <Link className="btn btn-secondary" to={`${base}/purchase`}>
-            Add purchase
-          </Link>
-        </>
-      }
+      footer={footer}
     >
       <div className="stat-grid">
         <div className="card stat">
@@ -153,7 +169,7 @@ export function Home() {
 
       <section className="tickets">
         <div className="section-head">
-          <h2>Balances</h2>
+          <h2>Pass balances</h2>
           <Link to={`${base}/overview`}>Group overview</Link>
         </div>
         {shown.map(({ gym, balance }) => (
@@ -163,6 +179,7 @@ export function Home() {
             name={gym.name}
             total={balance.validTotal}
             left={balance.remaining}
+            to={`${base}/use?gym=${gym.id}`}
             sub={
               <>
                 {balance.remaining > 0 && (
@@ -179,17 +196,16 @@ export function Home() {
           />
         ))}
         {withPasses.length === 0 && !showEmpty && (
-          <div className="card card-pad muted">You have no passes right now. Add a purchase to start.</div>
+          <div className="card card-pad muted">
+            {data.gyms.length === 0
+              ? 'Add a gym first, then record your multi-entry pass purchases.'
+              : 'You have no passes right now. Add a purchase to start.'}
+          </div>
         )}
         {without.length > 0 && (
           <button type="button" className="link-row link-row-bare" aria-expanded={showEmpty} onClick={() => setShowEmpty(!showEmpty)}>
             {showEmpty ? 'Hide' : 'Show'} {plural(without.length, 'gym')} with no passes
           </button>
-        )}
-        {data.gyms.length === 0 && (
-          <Link className="link-row link-row-bare" to={`${base}/settings/gym/new`}>
-            Add your first gym
-          </Link>
         )}
       </section>
     </Screen>

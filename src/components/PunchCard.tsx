@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { gymColorVars, type GymColor } from '../lib/gymColors';
 
 /** Above this many passes the holes give way to a compact bar, so the page stays a sensible length. */
@@ -57,12 +58,14 @@ interface TicketProps extends HolesProps {
   name: string;
   /** The line under the name (expiry, or who holds what). */
   sub?: ReactNode;
+  /** Optional route to navigate to when tapping the ticket (e.g. Log a use for this gym). */
+  to?: string;
 }
 
 /** A pass balance drawn as a ticket: header, tear-off line, then the holes. */
-export function Ticket({ color, name, sub, total, left, next }: TicketProps) {
-  return (
-    <div className="card ticket gymc" style={gymStyle(color)}>
+export function Ticket({ color, name, sub, total, left, next, to }: TicketProps) {
+  const content = (
+    <>
       <div className="ticket-head">
         <span className="gym-bar" aria-hidden="true" />
         <div className="ticket-text">
@@ -72,12 +75,31 @@ export function Ticket({ color, name, sub, total, left, next }: TicketProps) {
         <div className="ticket-count">
           <strong>{left}</strong> <span className="muted">{total > 0 ? `of ${total} left` : 'left'}</span>
         </div>
+        {to && (
+          <span className="chevron" aria-hidden="true">
+            ›
+          </span>
+        )}
       </div>
       {total > 0 && (
         <div className="ticket-holes">
           <PunchHoles total={total} left={left} next={next} />
         </div>
       )}
+    </>
+  );
+
+  if (to) {
+    return (
+      <Link className="card ticket ticket-link gymc" style={gymStyle(color)} to={to}>
+        {content}
+      </Link>
+    );
+  }
+
+  return (
+    <div className="card ticket gymc" style={gymStyle(color)}>
+      {content}
     </div>
   );
 }

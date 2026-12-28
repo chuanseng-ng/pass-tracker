@@ -840,6 +840,20 @@ a.btn-dashed:hover {
   display: flex;
   flex-direction: column;
 }
+.ticket-link {
+  text-decoration: none;
+  color: var(--ink);
+  transition:
+    background-color 0.12s ease,
+    transform 0.08s ease;
+}
+.ticket-link:hover {
+  background: var(--row-hover);
+  color: var(--ink);
+}
+.ticket-link:active {
+  transform: scale(0.99);
+}
 .ticket-head {
   padding: 12px 14px;
   display: flex;
