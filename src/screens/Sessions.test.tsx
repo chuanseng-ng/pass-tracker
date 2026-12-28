@@ -616,14 +616,18 @@ describe('The session screen', () => {
     const session = await plan({ session_date: '2026-12-03', by: 'Ana' });
     const kept = await plan({ gym_id: group.ids['Cliff Lab'], by: 'Ben' });
     await climb('2026-12-03', 'Boulder Hall', 'Ana', session);
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
     await openSession(session);
 
     await user.click(screen.getByRole('button', { name: 'Cancel session' }));
-    expect(confirm).toHaveBeenCalledWith('Cancel this session? Everyone’s answers are removed. Uses already logged stay in History.');
+    const firstDialog = screen.getByRole('alertdialog', { name: 'Cancel this session?' });
+    expect(firstDialog).toHaveTextContent('Everyone’s answers are removed. Uses already logged stay in History.');
+    await user.click(within(firstDialog).getByRole('button', { name: 'Keep' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(await sessions()).toHaveLength(2);
 
     await user.click(screen.getByRole('button', { name: 'Cancel session' }));
+    const secondDialog = screen.getByRole('alertdialog', { name: 'Cancel this session?' });
+    await user.click(within(secondDialog).getByRole('button', { name: 'Cancel session' }));
     expect(await screen.findByRole('heading', { name: 'Plan' })).toBeInTheDocument();
     expect((await sessions()).map((s) => s.id)).toEqual([kept.id]);
     expect(await answers()).toEqual(['Ben:going']);

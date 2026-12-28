@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { GymChoice } from '../components/GymChoice';
 import { PunchHoles, gymStyle } from '../components/PunchCard';
 import { Choice, HeaderLink, Note, Screen, TextField, friendlyError } from '../components/ui';
@@ -8,6 +9,7 @@ import { MAX_NOTE_LENGTH } from '../data/api';
 import { formatDate, isISODate, plural } from '../lib/dates';
 import { formatMoney } from '../lib/money';
 import { useGroup } from '../state/GroupContext';
+import { useToast } from '../state/ToastContext';
 
 /**
  * The form's value for "not in the group", saved as null. Under "Who climbed"
@@ -134,6 +136,8 @@ export function UseForm() {
   });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const { showToast } = useToast();
   const commentBox = useRef<HTMLInputElement>(null);
 
   /** Fills the comment with a suggestion and leaves the cursor after it, ready to add detail. */
@@ -238,6 +242,7 @@ export function UseForm() {
           session_id: session && session.gym_id === gymId ? session.id : null,
         }),
       );
+      showToast(editing ? 'Use updated' : ownPass ? `Logged visit at ${gymName(gymId)}` : `Logged ${plural(count, 'pass')} at ${gymName(gymId)}`);
       navigate(sessionLink ?? (editing ? `${base}/history` : base));
     } catch (e) {
       setError(friendlyError(e));
@@ -245,11 +250,13 @@ export function UseForm() {
     }
   }
 
-  async function remove() {
-    if (!editing || !window.confirm('Delete this use? Balances and amounts owed will be recalculated.')) return;
+  async function confirmRemove() {
+    if (!editing) return;
+    setConfirmDelete(false);
     setSaving(true);
     try {
       await mutate((api, t) => api.deleteUse(t, editing.id));
+      showToast('Use deleted');
       navigate(`${base}/history`);
     } catch (e) {
       setError(friendlyError(e));
@@ -421,7 +428,7 @@ export function UseForm() {
         {error && <Note tone="warning">{error}</Note>}
 
         {editing && (
-          <button type="button" className="btn btn-danger" onClick={remove} disabled={saving}>
+          <button type="button" className="btn btn-danger" onClick={() => setConfirmDelete(true)} disabled={saving}>
             Delete this use
           </button>
         )}
@@ -433,6 +440,16 @@ export function UseForm() {
           </button>
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete this use?"
+        message="Balances and amounts owed will be recalculated."
+        confirmLabel="Delete use"
+        cancelLabel="Keep"
+        busy={saving}
+        onConfirm={confirmRemove}
+        onCancel={() => setConfirmDelete(false)}
+      />
     </form>
   );
 }

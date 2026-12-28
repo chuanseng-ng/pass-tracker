@@ -1,11 +1,13 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Choice, HeaderLink, Note, Screen, TextField, friendlyError } from '../components/ui';
 import { computeLedger, currenciesInUse } from '../core/ledger';
 import { currencyInfo, isCurrencyCode } from '../lib/currencies';
 import { isISODate } from '../lib/dates';
 import { amountToInput, currencySymbol, formatMoney, moneyError, parseMoney } from '../lib/money';
 import { useGroup } from '../state/GroupContext';
+import { useToast } from '../state/ToastContext';
 
 export function RepaymentForm() {
   const { token, data, today, mutate, memberName } = useGroup();
@@ -41,6 +43,8 @@ export function RepaymentForm() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const { showToast } = useToast();
 
   // What each pair owes leaving out the repayment being edited.
   const baseLedger = useMemo(
@@ -97,6 +101,7 @@ export function RepaymentForm() {
       await mutate((api, t) =>
         api.saveRepayment(t, { id: editing?.id, from_member_id: fromId, to_member_id: toId, amount_cents: cents!, paid_on: date, currency }),
       );
+      showToast(editing ? 'Repayment updated' : 'Repayment recorded');
       navigate(`${base}/settle`);
     } catch (e) {
       setError(friendlyError(e));
@@ -104,11 +109,13 @@ export function RepaymentForm() {
     }
   }
 
-  async function remove() {
-    if (!editing || !window.confirm('Delete this repayment? The amount owed will go back up.')) return;
+  async function confirmRemove() {
+    if (!editing) return;
+    setConfirmDelete(false);
     setSaving(true);
     try {
       await mutate((api, t) => api.deleteRepayment(t, editing.id));
+      showToast('Repayment deleted');
       navigate(`${base}/settle`);
     } catch (e) {
       setError(friendlyError(e));
@@ -176,7 +183,7 @@ export function RepaymentForm() {
         {error && <Note tone="warning">{error}</Note>}
 
         {editing && (
-          <button type="button" className="btn btn-danger" onClick={remove} disabled={saving}>
+          <button type="button" className="btn btn-danger" onClick={() => setConfirmDelete(true)} disabled={saving}>
             Delete this repayment
           </button>
         )}
@@ -188,6 +195,16 @@ export function RepaymentForm() {
           </button>
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete this repayment?"
+        message="The amount owed will go back up."
+        confirmLabel="Delete repayment"
+        cancelLabel="Keep"
+        busy={saving}
+        onConfirm={confirmRemove}
+        onCancel={() => setConfirmDelete(false)}
+      />
     </form>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { feedLinks } from '../lib/calendarLinks';
 import { useGroup } from '../state/GroupContext';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Note, friendlyError } from './ui';
 
 /** The id other screens link to: Settings scrolls here for /settings#calendar-feed. */
@@ -23,6 +24,7 @@ export function CalendarFeed() {
   const [loaded, setLoaded] = useState<{ memberId: string; key: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [message, setMessage] = useState<'copied' | 'copy-failed' | 'reset' | null>(null);
 
   useEffect(() => {
@@ -61,12 +63,9 @@ export function CalendarFeed() {
     }
   }
 
-  async function reset() {
+  async function confirmResetLink() {
     if (!viewerId || busy) return;
-    const sure = window.confirm(
-      'Reset your calendar link? Calendars already subscribed to the old link stop updating. You will need to subscribe again with the new link.',
-    );
-    if (!sure) return;
+    setConfirmReset(false);
     setBusy(true);
     setError(null);
     try {
@@ -112,7 +111,7 @@ export function CalendarFeed() {
                 <button type="button" className="btn btn-plain" onClick={copy}>
                   Copy link
                 </button>
-                <button type="button" className="btn btn-plain text-danger" onClick={reset} disabled={busy}>
+                <button type="button" className="btn btn-plain text-danger" onClick={() => setConfirmReset(true)} disabled={busy}>
                   Reset link
                 </button>
               </div>
@@ -136,6 +135,16 @@ export function CalendarFeed() {
           {error && <Note tone="warning">{error}</Note>}
         </>
       )}
+      <ConfirmDialog
+        open={confirmReset}
+        title="Reset your calendar link?"
+        message="Calendars already subscribed to the old link stop updating. You will need to subscribe again with the new link."
+        confirmLabel="Reset link"
+        cancelLabel="Keep"
+        busy={busy}
+        onConfirm={confirmResetLink}
+        onCancel={() => setConfirmReset(false)}
+      />
     </div>
   );
 }

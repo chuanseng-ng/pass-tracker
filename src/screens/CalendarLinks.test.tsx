@@ -284,15 +284,19 @@ describe('The calendar feed in Settings', () => {
   it('resets the link only after a confirm', async () => {
     await openSettings('Ana');
     const before = await feedLink();
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
 
     await userEvent.click(feed().getByRole('button', { name: 'Reset link' }));
-    expect(confirm).toHaveBeenCalledWith(
-      'Reset your calendar link? Calendars already subscribed to the old link stop updating. You will need to subscribe again with the new link.',
+    const firstDialog = screen.getByRole('alertdialog', { name: 'Reset your calendar link?' });
+    expect(firstDialog).toHaveTextContent(
+      'Calendars already subscribed to the old link stop updating. You will need to subscribe again with the new link.',
     );
+    await userEvent.click(within(firstDialog).getByRole('button', { name: 'Keep' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(await feedLink()).toBe(before);
 
     await userEvent.click(feed().getByRole('button', { name: 'Reset link' }));
+    const secondDialog = screen.getByRole('alertdialog', { name: 'Reset your calendar link?' });
+    await userEvent.click(within(secondDialog).getByRole('button', { name: 'Reset link' }));
     await feed().findByText('New link made. The old one no longer works: subscribe again with this one.');
     const after = await feedLink();
     expect(after).not.toBe(before);

@@ -5,6 +5,7 @@ import { MAX_NOTE_LENGTH, MAX_PLACE_NAME_LENGTH } from '../data/api';
 import { isISODate } from '../lib/dates';
 import { describeSessionTime, isClockTime, resolveZone, timeZoneOptions } from '../lib/timezones';
 import { useGroup } from '../state/GroupContext';
+import { useToast } from '../state/ToastContext';
 
 /** The "Gym" choice for a one-time place that is not a gym in Settings. */
 export const ELSEWHERE = 'elsewhere';
@@ -58,6 +59,7 @@ export function SessionForm() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const { showToast } = useToast();
 
   if (id && !editing) {
     return (
@@ -111,6 +113,7 @@ export function SessionForm() {
           ...(editing ? {} : { created_by: viewer?.id ?? null, going }),
         }),
       );
+      showToast(editing ? 'Session updated' : 'Session planned');
       navigate(`${base}/plan/session/${saved.id}`);
     } catch (e) {
       setError(friendlyError(e));

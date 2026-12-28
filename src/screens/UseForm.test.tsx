@@ -311,8 +311,9 @@ describe('Log a use', () => {
     expect(radio('Ana · 2 left')).toBeChecked();
     expect(screen.getByRole('status')).toHaveTextContent('Ben will owe Ana S$34.90 for these 2 passes.');
 
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     await user.click(screen.getByRole('button', { name: 'Delete this use' }));
+    const dialog = screen.getByRole('alertdialog', { name: 'Delete this use?' });
+    await user.click(dialog.querySelector('button.btn-danger')!);
     await waitFor(async () => expect((await group.data()).uses).toHaveLength(0));
     expect(await screen.findByRole('heading', { name: 'History' })).toBeInTheDocument();
   });
