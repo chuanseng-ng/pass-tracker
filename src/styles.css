@@ -1714,3 +1714,11 @@ button.row:focus-visible,
   cursor: pointer;
 }
 
+.landing-heading {
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+
