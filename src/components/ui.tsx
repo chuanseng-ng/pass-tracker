@@ -108,6 +108,8 @@ export interface Option {
   label: string;
   /** For a gym: shows its colour as a dot, and fills the chip with it when chosen. */
   color?: GymColor;
+  /** Span the full width of a grid layout regardless of column count. */
+  fullWidth?: boolean;
 }
 
 interface ChoiceProps {
@@ -141,7 +143,7 @@ export function Choice({ label, options, value, onChange, layout = 'pills', tall
               type="button"
               role="radio"
               aria-checked={o.value === value}
-              className={`chip${layout === 'pills' ? '' : ' chip-tile'}${tall ? ' chip-tall' : ''}${o.color ? ' chip-gym gymc' : ''}`}
+              className={`chip${layout === 'pills' ? '' : ' chip-tile'}${tall ? ' chip-tall' : ''}${o.color ? ' chip-gym gymc' : ''}${o.fullWidth ? ' chip-full' : ''}`}
               style={o.color ? (gymColorVars(o.color) as CSSProperties) : undefined}
               onClick={() => onChange(o.value)}
             >

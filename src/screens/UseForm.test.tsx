@@ -42,7 +42,7 @@ describe('Log a use', () => {
     group.open('/use');
     expect(await screen.findByRole('radio', { name: 'Ana · 10 left' })).toBeChecked();
     expect(screen.queryByRole('radio', { name: /^Ben ·/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/Ben, Cho have no Boulder Hall passes/)).toBeInTheDocument();
+    expect(screen.getByText(/Ben and Cho have no Boulder Hall passes/)).toBeInTheDocument();
     // Everyone can be the climber.
     expect(radio('Ben')).toBeInTheDocument();
     expect(radio('Cho')).toBeInTheDocument();
@@ -150,15 +150,36 @@ describe('Log a use', () => {
     expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
   });
 
-  it('asks for an owner when the viewer holds no passes at the gym', async () => {
+  it('asks for an owner when multiple others hold passes and the viewer holds none', async () => {
     const user = userEvent.setup();
     await anaBuys(3);
+    await group.api.savePurchase(group.token, {
+      gym_id: group.ids['Boulder Hall'],
+      outlet_id: null,
+      owner_id: group.ids['Cho'],
+      purchased_on: lastMonth,
+      pass_count: 5,
+      total_price_cents: 10000,
+      expires_on: null,
+    });
     group.open('/use', 'Ben');
     expect(await screen.findByRole('radio', { name: 'Ana · 3 left' })).not.toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Cho · 5 left' })).not.toBeChecked();
     expect(screen.getByRole('alert')).toHaveTextContent('Choose whose pass was used.');
     expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
     await user.click(radio('Ana · 3 left'));
     expect(screen.getByRole('status')).toHaveTextContent('Ben will owe Ana S$17.45 for this pass.');
+  });
+
+  it('auto-selects the sole pass holder, spans Outside the group full-width, and uses natural list grammar', async () => {
+    await anaBuys(3);
+    group.open('/use', 'Ben');
+    expect(await screen.findByRole('radio', { name: 'Ana · 3 left' })).toBeChecked();
+    expect(saveButton()).toHaveAttribute('aria-disabled', 'false');
+    expect(screen.getByRole('status')).toHaveTextContent('Ben will owe Ana S$17.45 for this pass.');
+
+    expect(screen.getByRole('radio', { name: 'Outside the group' })).toHaveClass('chip-full');
+    expect(screen.getByText(/Ben and Cho have no Boulder Hall passes\./)).toBeInTheDocument();
   });
 
   it('offers a new purchase that comes back to this form', async () => {

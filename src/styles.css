@@ -552,7 +552,8 @@ a.btn-dashed:hover {
 }
 /* A last tile left alone on its row (e.g. "Outside the group" after four
    members) takes the whole row instead of wrapping in a narrow column. */
-.choice-grid4 > .chip:last-child:nth-child(4n + 1) {
+.choice-grid4 > .chip:last-child:nth-child(4n + 1),
+.chip-full {
   grid-column: 1 / -1;
 }
 
