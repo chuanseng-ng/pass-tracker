@@ -303,7 +303,9 @@ try {
     `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`,
     'The Google Calendar subscribe link',
   );
-  for (const words of ['Ana is marked Going or Interested for', 'It is one-way', 'Google Calendar can take several hours', 'It cannot open or change the group']) {
+  await feed().getByText('Ana is marked Going or Interested for', { exact: false }).waitFor();
+  await feed().getByText('Sync timing & privacy').click();
+  for (const words of ['It is one-way', 'Google Calendar can take several hours', 'It cannot open or change the group']) {
     await feed().getByText(words, { exact: false }).waitFor();
   }
   if (!(await feed().evaluate((el) => el.getBoundingClientRect().top < window.innerHeight))) throw new Error('The Plan link did not bring the feed section into view');
@@ -316,9 +318,10 @@ try {
   await feed().getByText('Calendar link copied.').waitFor();
   same(await page.evaluate(() => navigator.clipboard.readText()), first, 'The clipboard after Copy link');
   await feed().getByRole('button', { name: 'Reset link' }).click();
+  const resetDialog = page.getByRole('alertdialog', { name: 'Reset your calendar link?' });
+  await resetDialog.waitFor();
+  await resetDialog.getByRole('button', { name: 'Reset link' }).click();
   await feed().getByText('New link made. The old one no longer works: subscribe again with this one.').waitFor();
-  same(dialogs.length, 1, 'Confirms asked');
-  if (!dialogs[0].startsWith('Reset your calendar link?')) throw new Error(`The confirm reads "${dialogs[0]}"`);
   const second = await feedLink();
   if (second === first || !/\/feed\/[0-9a-f]{64}\.ics$/.test(second)) throw new Error(`After a reset the feed link reads "${second}"`);
   await page.reload();

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { feedLinks } from '../lib/calendarLinks';
 import { useGroup } from '../state/GroupContext';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Note, friendlyError } from './ui';
 
 /** The id other screens link to: Settings scrolls here for /settings#calendar-feed. */
@@ -23,6 +24,7 @@ export function CalendarFeed() {
   const [loaded, setLoaded] = useState<{ memberId: string; key: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [message, setMessage] = useState<'copied' | 'copy-failed' | 'reset' | null>(null);
 
   useEffect(() => {
@@ -61,12 +63,9 @@ export function CalendarFeed() {
     }
   }
 
-  async function reset() {
+  async function confirmResetLink() {
     if (!viewerId || busy) return;
-    const sure = window.confirm(
-      'Reset your calendar link? Calendars already subscribed to the old link stop updating. You will need to subscribe again with the new link.',
-    );
-    if (!sure) return;
+    setConfirmReset(false);
     setBusy(true);
     setError(null);
     try {
@@ -89,12 +88,7 @@ export function CalendarFeed() {
       ) : (
         <>
           <div className="sub">
-            Your own calendar app can show the planned sessions {viewer.name} is marked Going or Interested for. Subscribe once and it
-            stays up to date. It is one-way: nothing you change in the calendar comes back here.
-          </div>
-          <div className="sub">
-            Calendar apps look for changes on their own schedule, so a new session can take a while to appear. Google Calendar can take
-            several hours.
+            Subscribe once to show the planned sessions {viewer.name} is marked Going or Interested for in your own calendar app.
           </div>
           {links ? (
             <>
@@ -112,18 +106,28 @@ export function CalendarFeed() {
                 <button type="button" className="btn btn-plain" onClick={copy}>
                   Copy link
                 </button>
-                <button type="button" className="btn btn-plain text-danger" onClick={reset} disabled={busy}>
+                <button type="button" className="btn btn-plain text-danger" onClick={() => setConfirmReset(true)} disabled={busy}>
                   Reset link
                 </button>
               </div>
               {message === 'copied' && <Note>Calendar link copied.</Note>}
               {message === 'copy-failed' && <Note tone="warning">Couldn’t copy automatically. Select the link above and copy it.</Note>}
               {message === 'reset' && <Note>New link made. The old one no longer works: subscribe again with this one.</Note>}
-              <div className="sub">
-                Anyone who has this link can see {viewer.name}’s planned sessions, and nothing else. It cannot open or change the group.
-              </div>
+              <details className="disclosure">
+                <summary>Sync timing &amp; privacy</summary>
+                <p className="sub">
+                  It is one-way: nothing you change in the calendar comes back here. Calendar apps look for changes on their own schedule,
+                  so a new session can take a while to appear. Google Calendar can take several hours.
+                </p>
+                <p className="sub">
+                  Anyone who has this link can see {viewer.name}’s planned sessions, and nothing else. It cannot open or change the group.
+                </p>
+              </details>
               {import.meta.env.DEV && (
-                <div className="sub">Development mode: the links are real, but nothing answers at this address. See “Trying the calendar feed” in the README.</div>
+                <div className="sub">
+                  Development mode: the links are real, but nothing answers at this address. See “Trying the calendar feed locally” in{' '}
+                  <code>docs/ARCHITECTURE.md</code>.
+                </div>
               )}
             </>
           ) : (
@@ -136,6 +140,16 @@ export function CalendarFeed() {
           {error && <Note tone="warning">{error}</Note>}
         </>
       )}
+      <ConfirmDialog
+        open={confirmReset}
+        title="Reset your calendar link?"
+        message="Calendars already subscribed to the old link stop updating. You will need to subscribe again with the new link."
+        confirmLabel="Reset link"
+        cancelLabel="Keep"
+        busy={busy}
+        onConfirm={confirmResetLink}
+        onCancel={() => setConfirmReset(false)}
+      />
     </div>
   );
 }

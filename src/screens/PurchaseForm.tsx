@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { GymChoice } from '../components/GymChoice';
 import { Choice, HeaderLink, Note, Screen, TextField, friendlyError } from '../components/ui';
 import { addDays, balanceFor, gymCurrency } from '../core/ledger';
@@ -7,6 +8,7 @@ import { currencyInfo } from '../lib/currencies';
 import { isISODate } from '../lib/dates';
 import { amountToInput, currencySymbol, formatMoney, moneyError, parseMoney } from '../lib/money';
 import { useGroup } from '../state/GroupContext';
+import { useToast } from '../state/ToastContext';
 
 export function PurchaseForm() {
   const { token, data, ledger, today, viewer, mutate, outletsOf, gym: gymById } = useGroup();
@@ -61,6 +63,8 @@ export function PurchaseForm() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const { showToast } = useToast();
 
   if (id && !editing) {
     return (
@@ -134,6 +138,7 @@ export function PurchaseForm() {
           expires_on: expiresOn || null,
         }),
       );
+      showToast(editing ? 'Purchase updated' : 'Purchase saved');
       if (returnTo === 'use' && !editing) {
         // Back to the use form with the buyer selected as the pass owner.
         const back = new URLSearchParams({ gym: gymId, owner: ownerId });
@@ -153,12 +158,13 @@ export function PurchaseForm() {
     }
   }
 
-  async function remove() {
+  async function confirmRemove() {
     if (!editing) return;
-    if (!window.confirm('Delete this purchase? Uses that drew on it will show as short of passes, and amounts owed will be recalculated.')) return;
+    setConfirmDelete(false);
     setSaving(true);
     try {
       await mutate((api, t) => api.deletePurchase(t, editing.id));
+      showToast('Purchase deleted');
       navigate(cancelTo);
     } catch (e) {
       setError(friendlyError(e));
@@ -284,7 +290,7 @@ export function PurchaseForm() {
         {error && <Note tone="warning">{error}</Note>}
 
         {editing && (
-          <button type="button" className="btn btn-danger" onClick={remove} disabled={saving}>
+          <button type="button" className="btn btn-danger" onClick={() => setConfirmDelete(true)} disabled={saving}>
             Delete this purchase
           </button>
         )}
@@ -296,6 +302,16 @@ export function PurchaseForm() {
           </button>
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete this purchase?"
+        message="Uses that drew on it will show as short of passes, and amounts owed will be recalculated."
+        confirmLabel="Delete purchase"
+        cancelLabel="Keep"
+        busy={saving}
+        onConfirm={confirmRemove}
+        onCancel={() => setConfirmDelete(false)}
+      />
     </form>
   );
 }

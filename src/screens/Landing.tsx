@@ -7,7 +7,7 @@ import { CURRENCIES, DEFAULT_CURRENCY, currencyLabel } from '../lib/currencies';
 import { forgetGroup, parseGroupLink, readRecentGroups } from '../lib/recentGroups';
 import { deviceTimeZone } from '../lib/timezones';
 
-export function Landing({ api, localOnly }: { api: DataApi; localOnly: boolean }) {
+export function Landing({ api }: { api: DataApi; localOnly?: boolean }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [recent, setRecent] = useState(() => readRecentGroups());
@@ -102,6 +102,90 @@ export function Landing({ api, localOnly }: { api: DataApi; localOnly: boolean }
     );
   }
 
+  const openLinkSection = (
+    <section className="card card-pad" aria-labelledby="open-link">
+      <h2 id="open-link" className="landing-heading">
+        Open a group link
+      </h2>
+      <p className="sub">Already have a link from a friend? Paste it to jump straight in.</p>
+      <label className="visually-hidden" htmlFor="paste-link">
+        Group link
+      </label>
+      <input
+        id="paste-link"
+        className="input"
+        placeholder="Paste the link someone sent you"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        value={pasted}
+        onChange={(e) => {
+          setPasted(e.target.value);
+          setPasteError(null);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            openPasted();
+          }
+        }}
+      />
+      {pasteError && (
+        <div className="field-error" role="alert">
+          {pasteError}
+        </div>
+      )}
+      <button type="button" className="btn btn-outline" onClick={openPasted}>
+        Open group
+      </button>
+    </section>
+  );
+
+  const createGroupSection = (
+    <section className="field" aria-labelledby="start-new-group">
+      <h2 id="start-new-group" className="landing-heading">
+        Start a new group
+      </h2>
+      <TextField label="Group name" placeholder="e.g. Weekend Climbers" value={name} onChange={setName} error={errors.name} />
+      <fieldset className="field" style={{ border: 0, margin: 0, padding: 0 }}>
+        <legend className="label" style={{ padding: 0, marginBottom: 8 }}>
+          Who is in it?
+        </legend>
+        {members.map((member, index) => (
+          <input
+            key={index}
+            className="input"
+            aria-label={`Person ${index + 1}`}
+            placeholder={`Person ${index + 1}`}
+            value={member}
+            onChange={(e) => setMembers(members.map((m, i) => (i === index ? e.target.value : m)))}
+          />
+        ))}
+        <button type="button" className="btn btn-dashed" onClick={() => setMembers([...members, ''])}>
+          Add another person
+        </button>
+        {errors.members && (
+          <div className="field-error" role="alert">
+            {errors.members}
+          </div>
+        )}
+        <p className="hint">You can add, rename or deactivate people later in Settings.</p>
+      </fieldset>
+      <div className="field">
+        <SelectField
+          label="Main currency"
+          value={currency}
+          onChange={setCurrency}
+          options={CURRENCIES.map((c) => ({ value: c.code, label: currencyLabel(c.code) }))}
+        />
+        <p className="hint">
+          What your passes are usually paid in. A gym abroad can be given its own currency later, in Settings.
+        </p>
+      </div>
+      {error && <Note tone="warning">{error}</Note>}
+    </section>
+  );
+
   return (
     <form className="app" onSubmit={submit} noValidate>
       <header className="header">
@@ -109,7 +193,7 @@ export function Landing({ api, localOnly }: { api: DataApi; localOnly: boolean }
           <HoldMark />
           <div>
             <div className="eyebrow">Pass tracker</div>
-            <h1>Your groups</h1>
+            <h1>{recent.length > 0 ? 'Your groups' : 'Start a group'}</h1>
           </div>
         </div>
       </header>
@@ -118,14 +202,11 @@ export function Landing({ api, localOnly }: { api: DataApi; localOnly: boolean }
           Keep track of shared multi-entry climbing passes: who bought them, who used them, what is left, and who owes
           whom.
         </p>
-        {localOnly && (
-          <Note tone="warning">
-            Development mode: no server is configured, so groups are stored only in this browser.
-          </Note>
-        )}
         {recent.length > 0 && (
-          <section aria-labelledby="recent-groups">
-            <h2 id="recent-groups">Your groups on this device</h2>
+          <section className="field" aria-labelledby="recent-groups">
+            <h2 id="recent-groups" className="landing-heading">
+              Your groups on this device
+            </h2>
             <div className="card card-list">
               {recent.map((g) => (
                 <div className="setting-row" key={g.token}>
@@ -141,79 +222,17 @@ export function Landing({ api, localOnly }: { api: DataApi; localOnly: boolean }
             <p className="hint">Remove only takes a group off this device’s list. The group and its entries are not deleted.</p>
           </section>
         )}
-        <section aria-labelledby="open-link">
-          <h2 id="open-link" className={recent.length > 0 ? 'section-title' : undefined}>
-            Open a group link
-          </h2>
-          <label className="visually-hidden" htmlFor="paste-link">
-            Group link
-          </label>
-          <input
-            id="paste-link"
-            className="input"
-            placeholder="Paste the link someone sent you"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            value={pasted}
-            onChange={(e) => {
-              setPasted(e.target.value);
-              setPasteError(null);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                openPasted();
-              }
-            }}
-          />
-          {pasteError && (
-            <div className="field-error" role="alert">
-              {pasteError}
-            </div>
-          )}
-          <button type="button" className="btn btn-outline" onClick={openPasted}>
-            Open group
-          </button>
-        </section>
-        <h2 className="section-title">Start a new group</h2>
-        <TextField label="Group name" value={name} onChange={setName} error={errors.name} />
-        <fieldset className="field" style={{ border: 0, margin: 0, padding: 0 }}>
-          <legend className="label" style={{ padding: 0, marginBottom: 8 }}>
-            Who is in it?
-          </legend>
-          {members.map((member, index) => (
-            <input
-              key={index}
-              className="input"
-              aria-label={`Person ${index + 1}`}
-              placeholder={`Person ${index + 1}`}
-              value={member}
-              onChange={(e) => setMembers(members.map((m, i) => (i === index ? e.target.value : m)))}
-            />
-          ))}
-          <button type="button" className="btn btn-dashed" onClick={() => setMembers([...members, ''])}>
-            Add another person
-          </button>
-          {errors.members && (
-            <div className="field-error" role="alert">
-              {errors.members}
-            </div>
-          )}
-          <p className="hint">You can add, rename or deactivate people later in Settings.</p>
-        </fieldset>
-        <div className="field">
-          <SelectField
-            label="Main currency"
-            value={currency}
-            onChange={setCurrency}
-            options={CURRENCIES.map((c) => ({ value: c.code, label: currencyLabel(c.code) }))}
-          />
-          <p className="hint">
-            What your passes are usually paid in. A gym abroad can be given its own currency later, in Settings.
-          </p>
-        </div>
-        {error && <Note tone="warning">{error}</Note>}
+        {recent.length > 0 ? (
+          <>
+            {openLinkSection}
+            {createGroupSection}
+          </>
+        ) : (
+          <>
+            {createGroupSection}
+            {openLinkSection}
+          </>
+        )}
       </main>
       <div className="bottom">
         <div className="footer">

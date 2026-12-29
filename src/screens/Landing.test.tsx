@@ -48,6 +48,23 @@ describe('start page with no remembered group', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('doesn’t look like a group link');
     expect(screen.queryByRole('heading', { name: 'My passes' })).not.toBeInTheDocument();
   });
+
+  it('uses "Start a group" title, puts group creation before link pasting, adds a placeholder, and avoids duplicate dev banners', async () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <App api={group.api} localOnly />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Start a group' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Group name')).toHaveAttribute('placeholder', 'e.g. Weekend Climbers');
+
+    const startHeading = screen.getByRole('heading', { name: 'Start a new group' });
+    const openHeading = screen.getByRole('heading', { name: 'Open a group link' });
+    expect(startHeading.compareDocumentPosition(openHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    expect(screen.getAllByText(/Development mode:/i)).toHaveLength(1);
+  });
 });
 
 describe('remembering the group', () => {

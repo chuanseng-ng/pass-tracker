@@ -4,7 +4,7 @@ import { addDays } from '../core/ledger';
 import { CALENDAR_FEED_ID } from '../components/CalendarFeed';
 import { gymStyle } from '../components/PunchCard';
 import { SessionTime, StatusStamp, sessionColor } from '../components/SessionParts';
-import { Screen, Stamp } from '../components/ui';
+import { Chevron, Screen, Stamp } from '../components/ui';
 import {
   attendanceCount,
   attendanceSummary,
@@ -86,6 +86,8 @@ export function Plan() {
   const selectedDay = selected ? plan.get(selected) : undefined;
   const selectedSessions = selectedDay?.sessions ?? [];
   const selectedClimbs = selectedDay?.climbs ?? [];
+  const selectedSessionIds = new Set(selectedSessions.map((s) => s.session.id));
+  const nextUp = upcoming.filter((s) => !selectedSessionIds.has(s.session.id));
 
   // After the arrow keys leave the shown month, focus the day they moved to.
   useEffect(() => {
@@ -265,6 +267,7 @@ export function Plan() {
                 {s.status === 'not-logged' && <span className="sub">Nothing logged yet. Open it to log who climbed.</span>}
                 <span className="sub">{attendanceSummary(s, memberName)}</span>
               </span>
+              <Chevron />
             </Link>
           );
         })}
@@ -287,15 +290,16 @@ export function Plan() {
               ))}
               {climb.useIds.length > 1 && <span className="sub">{climb.useIds.length} entries · see them in History</span>}
             </span>
+            <Chevron />
           </Link>
         ))}
       </section>
 
-      {upcoming.length > 0 && (
+      {nextUp.length > 0 && (
         <section className="field" aria-labelledby="plan-next">
           <h2 id="plan-next">Next up</h2>
           <div className="card card-list">
-            {upcoming.map((s) => {
+            {nextUp.map((s) => {
               const color = sessionColor(s.session, gymColor);
               const when = whenOf(s);
               const time = when.timed ? `${when.time}${when.forYou ? ` ${when.zoneLabel}` : ''}` : 'time to be decided';
@@ -313,6 +317,7 @@ export function Plan() {
                       {formatShortDay(s.session.session_date)} · {time} · {attendanceCount(s)}
                     </span>
                   </span>
+                  <Chevron />
                 </Link>
               );
             })}

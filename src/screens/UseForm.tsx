@@ -1,13 +1,16 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { GymChoice } from '../components/GymChoice';
 import { PunchHoles, gymStyle } from '../components/PunchCard';
 import { Choice, HeaderLink, Note, Screen, TextField, friendlyError } from '../components/ui';
 import { balanceFor, computeLedger, previewUse, type Ledger, type UsePreview } from '../core/ledger';
 import { MAX_NOTE_LENGTH } from '../data/api';
 import { formatDate, isISODate, plural } from '../lib/dates';
+import { joinList } from '../lib/format';
 import { formatMoney } from '../lib/money';
 import { useGroup } from '../state/GroupContext';
+import { useToast } from '../state/ToastContext';
 
 /**
  * The form's value for "not in the group", saved as null. Under "Who climbed"
@@ -88,12 +91,13 @@ export function UseForm() {
   );
   const remaining = (memberId: string, gymId: string) => balanceFor(baseLedger, memberId, gymId).remaining;
   const holders = (gymId: string) => data.members.filter((m) => remaining(m.id, gymId) > 0);
-  /** Keep the wanted owner if they hold passes here; otherwise fall back to the viewer, or nobody. */
+  /** Keep the wanted owner if they hold passes here; otherwise fall back to the viewer, a sole holder, or nobody. */
   const ownerFor = (gymId: string, wanted: string | null | undefined): string => {
     if (wanted === OUTSIDE) return OUTSIDE;
     const ids = holders(gymId).map((m) => m.id);
     if (wanted && ids.includes(wanted)) return wanted;
-    return viewer && ids.includes(viewer.id) ? viewer.id : '';
+    if (viewer && ids.includes(viewer.id)) return viewer.id;
+    return ids.length === 1 ? ids[0] : '';
   };
   const outletFor = (gymId: string, wanted: string | null | undefined): string | null => {
     const outlets = outletsOf(gymId);
@@ -134,6 +138,8 @@ export function UseForm() {
   });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const { showToast } = useToast();
   const commentBox = useRef<HTMLInputElement>(null);
 
   /** Fills the comment with a suggestion and leaves the cursor after it, ready to add detail. */
@@ -238,6 +244,7 @@ export function UseForm() {
           session_id: session && session.gym_id === gymId ? session.id : null,
         }),
       );
+      showToast(editing ? 'Use updated' : ownPass ? `Logged visit at ${gymName(gymId)}` : `Logged ${plural(count, 'pass')} at ${gymName(gymId)}`);
       navigate(sessionLink ?? (editing ? `${base}/history` : base));
     } catch (e) {
       setError(friendlyError(e));
@@ -245,11 +252,13 @@ export function UseForm() {
     }
   }
 
-  async function remove() {
-    if (!editing || !window.confirm('Delete this use? Balances and amounts owed will be recalculated.')) return;
+  async function confirmRemove() {
+    if (!editing) return;
+    setConfirmDelete(false);
     setSaving(true);
     try {
       await mutate((api, t) => api.deleteUse(t, editing.id));
+      showToast('Use deleted');
       navigate(`${base}/history`);
     } catch (e) {
       setError(friendlyError(e));
@@ -343,7 +352,7 @@ export function UseForm() {
               </Link>
               {withoutPasses.length > 0 && owners.length > 0 && (
                 <p className="hint">
-                  {withoutPasses.map((m) => m.name).join(', ')} {withoutPasses.length === 1 ? 'has' : 'have'} no{' '}
+                  {joinList(withoutPasses.map((m) => m.name))} {withoutPasses.length === 1 ? 'has' : 'have'} no{' '}
                   {gymName(gymId)} passes. A new purchase returns here with the buyer selected.
                 </p>
               )}
@@ -355,7 +364,10 @@ export function UseForm() {
           label="Who climbed"
           layout="grid4"
           // With a pass from outside the group, the climber has to be a member.
-          options={[...climbers.map((m) => ({ value: m.id, label: m.name })), ...(ownPass ? [] : [{ value: OUTSIDE, label: 'Outside the group' }])]}
+          options={[
+            ...climbers.map((m) => ({ value: m.id, label: m.name })),
+            ...(ownPass ? [] : [{ value: OUTSIDE, label: 'Outside the group', fullWidth: true }]),
+          ]}
           value={climberId}
           onChange={(c) => setForm({ ...form, climberId: c })}
         />
@@ -421,7 +433,7 @@ export function UseForm() {
         {error && <Note tone="warning">{error}</Note>}
 
         {editing && (
-          <button type="button" className="btn btn-danger" onClick={remove} disabled={saving}>
+          <button type="button" className="btn btn-danger" onClick={() => setConfirmDelete(true)} disabled={saving}>
             Delete this use
           </button>
         )}
@@ -433,6 +445,16 @@ export function UseForm() {
           </button>
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete this use?"
+        message="Balances and amounts owed will be recalculated."
+        confirmLabel="Delete use"
+        cancelLabel="Keep"
+        busy={saving}
+        onConfirm={confirmRemove}
+        onCancel={() => setConfirmDelete(false)}
+      />
     </form>
   );
 }

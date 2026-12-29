@@ -322,6 +322,35 @@ describe('Plan: next up', () => {
     await openPlan();
     expect(screen.queryByRole('heading', { name: 'Next up' })).not.toBeInTheDocument();
   });
+
+  it('excludes sessions already shown on the selected day and adds a chevron affordance on navigable rows', async () => {
+    const user = userEvent.setup();
+    await plan({ by: 'Ana', going: ['Ana', 'Cho'] });
+    await plan({ session_date: '2026-12-08', start_time: null, end_time: null });
+    await openPlan();
+
+    expect(within(screen.getByRole('region', { name: 'Next up' })).getAllByRole('link')).toHaveLength(2);
+    await user.click(day('Saturday 5 December, planned at Boulder Hall'));
+
+    const dayRegion = within(screen.getByRole('region', { name: 'Saturday 5 December' }));
+    const dayLink = dayRegion.getByRole('link');
+    expect(dayLink.querySelector('.chevron')).toHaveAttribute('aria-hidden', 'true');
+
+    const nextLinks = within(screen.getByRole('region', { name: 'Next up' })).getAllByRole('link');
+    expect(nextLinks).toHaveLength(1);
+    expect(nextLinks[0]).toHaveTextContent('Tue 8 Dec');
+    expect(nextLinks[0].querySelector('.chevron')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('omits Next up when the selected day holds the only upcoming session', async () => {
+    const user = userEvent.setup();
+    await plan({ session_date: '2026-12-05', by: 'Ana' });
+    await openPlan();
+    expect(screen.getByRole('heading', { name: 'Next up' })).toBeInTheDocument();
+
+    await user.click(day('Saturday 5 December, planned at Boulder Hall'));
+    expect(screen.queryByRole('heading', { name: 'Next up' })).not.toBeInTheDocument();
+  });
 });
 
 describe('Plan: the People chips and sessions', () => {
@@ -616,14 +645,18 @@ describe('The session screen', () => {
     const session = await plan({ session_date: '2026-12-03', by: 'Ana' });
     const kept = await plan({ gym_id: group.ids['Cliff Lab'], by: 'Ben' });
     await climb('2026-12-03', 'Boulder Hall', 'Ana', session);
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
     await openSession(session);
 
     await user.click(screen.getByRole('button', { name: 'Cancel session' }));
-    expect(confirm).toHaveBeenCalledWith('Cancel this session? Everyone’s answers are removed. Uses already logged stay in History.');
+    const firstDialog = screen.getByRole('alertdialog', { name: 'Cancel this session?' });
+    expect(firstDialog).toHaveTextContent('Everyone’s answers are removed. Uses already logged stay in History.');
+    await user.click(within(firstDialog).getByRole('button', { name: 'Keep' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(await sessions()).toHaveLength(2);
 
     await user.click(screen.getByRole('button', { name: 'Cancel session' }));
+    const secondDialog = screen.getByRole('alertdialog', { name: 'Cancel this session?' });
+    await user.click(within(secondDialog).getByRole('button', { name: 'Cancel session' }));
     expect(await screen.findByRole('heading', { name: 'Plan' })).toBeInTheDocument();
     expect((await sessions()).map((s) => s.id)).toEqual([kept.id]);
     expect(await answers()).toEqual(['Ben:going']);

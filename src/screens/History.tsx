@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { gymStyle } from '../components/PunchCard';
-import { Screen, Stamp } from '../components/ui';
+import { Chevron, Screen, Stamp } from '../components/ui';
 import { formatDate, formatDayMonth, monthLabel, plural } from '../lib/dates';
 import { gymCurrency } from '../core/ledger';
 import { formatMoney } from '../lib/money';
@@ -105,8 +105,10 @@ export function History() {
     return grouped;
   }, [data, ledger, gym, person, kind, memberName, gymName, outletName, gymById]);
 
+  const filtered = Boolean(person || gym || kind !== 'all');
+
   return (
-    <Screen title="History" tab="history" base={base}>
+    <Screen title="History" eyebrow={data.group.name} tab="history" base={base}>
       <div className="filters">
         <label className="visually-hidden" htmlFor="filter-person">
           Person
@@ -134,11 +136,24 @@ export function History() {
           Type
         </label>
         <select id="filter-kind" className={`filter${kind !== 'all' ? ' filter-on' : ''}`} value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
-          <option value="all">Uses and purchases</option>
-          <option value="use">Uses only</option>
-          <option value="purchase">Purchases only</option>
-          <option value="commented">Uses with a comment</option>
+          <option value="all">All types</option>
+          <option value="use">Uses</option>
+          <option value="purchase">Purchases</option>
+          <option value="commented">With comment</option>
         </select>
+        {filtered && (
+          <button
+            type="button"
+            className="people-all"
+            onClick={() => {
+              setPerson('');
+              setGym('');
+              setKind('all');
+            }}
+          >
+            Clear
+          </button>
+        )}
       </div>
 
       {months.length === 0 && (
@@ -174,6 +189,7 @@ export function History() {
                   )}
                 </span>
                 <span className="row-amount row-amount-big">{entry.amount}</span>
+                <Chevron />
               </Link>
             ))}
           </div>

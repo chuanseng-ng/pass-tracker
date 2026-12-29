@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { SessionTime, StatusStamp, sessionColor } from '../components/SessionParts';
 import { HeaderLink, Note, Screen, Stamp, friendlyError } from '../components/ui';
 import { balanceFor, type AttendanceStatus } from '../core/ledger';
@@ -11,6 +12,7 @@ import { formatLongDateYear, plural } from '../lib/dates';
 import { downloadFile } from '../lib/download';
 import { describeSessionTime } from '../lib/timezones';
 import { useGroup } from '../state/GroupContext';
+import { useToast } from '../state/ToastContext';
 
 const ANSWERS: { status: AttendanceStatus; label: string }[] = [
   { status: 'going', label: 'Going' },
@@ -27,8 +29,10 @@ export function SessionScreen() {
   const base = `/g/${token}`;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [shared, setShared] = useState<'copied' | 'failed' | null>(null);
+  const { showToast } = useToast();
 
   const plan = useMemo(
     () => buildPlan({ uses: data.uses, sessions: data.sessions, attendees: data.session_attendees, today }),
@@ -137,18 +141,21 @@ export function SessionScreen() {
     setBusy(false);
   }
 
-  async function cancel() {
-    const kept = uses.length > 0 ? ' Uses already logged stay in History.' : '';
-    if (busy || !window.confirm(`Cancel this session? Everyone’s answers are removed.${kept}`)) return;
+  async function confirmCancelSession() {
+    if (busy) return;
+    setConfirmCancel(false);
     setBusy(true);
     try {
       await mutate((api, t) => api.deleteSession(t, session!.id));
+      showToast('Session cancelled');
       navigate(`${base}/plan`);
     } catch (e) {
       setError(friendlyError(e));
       setBusy(false);
     }
   }
+
+  const kept = uses.length > 0 ? ' Uses already logged stay in History.' : '';
 
   return (
     <Screen title="Session" base={base} action={<HeaderLink to={`${base}/plan`}>Back</HeaderLink>}>
@@ -297,10 +304,20 @@ export function SessionScreen() {
         <Link className="text-link" to={`${base}/plan/session/${session.id}/edit`}>
           Edit session
         </Link>
-        <button type="button" className="text-link text-danger" onClick={cancel} disabled={busy}>
+        <button type="button" className="text-link text-danger" onClick={() => setConfirmCancel(true)} disabled={busy}>
           Cancel session
         </button>
       </div>
+      <ConfirmDialog
+        open={confirmCancel}
+        title="Cancel this session?"
+        message={`Everyone’s answers are removed.${kept}`}
+        confirmLabel="Cancel session"
+        cancelLabel="Keep"
+        busy={busy}
+        onConfirm={confirmCancelSession}
+        onCancel={() => setConfirmCancel(false)}
+      />
     </Screen>
   );
 }

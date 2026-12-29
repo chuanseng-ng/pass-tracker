@@ -1,4 +1,5 @@
-import { Route, Routes, useParams } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { Route, Routes, useLocation, useParams } from 'react-router-dom';
 import type { DataApi } from './data/api';
 import { GymForm } from './screens/GymForm';
 import { History } from './screens/History';
@@ -15,6 +16,19 @@ import { Settle } from './screens/Settle';
 import { UseForm } from './screens/UseForm';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GroupProvider } from './state/GroupContext';
+import { ToastProvider } from './state/ToastContext';
+
+function ScrollToTop() {
+  const { pathname, hash } = useLocation();
+  const prevPath = useRef(pathname);
+  useEffect(() => {
+    if (prevPath.current !== pathname) {
+      prevPath.current = pathname;
+      if (!hash) window.scrollTo(0, 0);
+    }
+  }, [pathname, hash]);
+  return null;
+}
 
 function GroupRoutes({ api }: { api: DataApi }) {
   const { token = '' } = useParams();
@@ -48,12 +62,15 @@ function GroupRoutes({ api }: { api: DataApi }) {
 export function App({ api, localOnly = false }: { api: DataApi; localOnly?: boolean }) {
   return (
     <ErrorBoundary>
-      {localOnly && <div className="banner">Development mode: data is stored only in this browser.</div>}
-      <Routes>
-        <Route path="/" element={<Landing api={api} localOnly={localOnly} />} />
-        <Route path="/g/:token/*" element={<GroupRoutes api={api} />} />
-        <Route path="*" element={<Landing api={api} localOnly={localOnly} />} />
-      </Routes>
+      <ToastProvider>
+        <ScrollToTop />
+        {localOnly && <div className="banner">Development mode: data is stored only in this browser.</div>}
+        <Routes>
+          <Route path="/" element={<Landing api={api} localOnly={localOnly} />} />
+          <Route path="/g/:token/*" element={<GroupRoutes api={api} />} />
+          <Route path="*" element={<Landing api={api} localOnly={localOnly} />} />
+        </Routes>
+      </ToastProvider>
     </ErrorBoundary>
   );
 }
