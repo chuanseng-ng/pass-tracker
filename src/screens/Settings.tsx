@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { CalendarFeed } from '../components/CalendarFeed';
 import { gymStyle } from '../components/PunchCard';
-import { Choice, Note, Screen, SelectField, Stamp, TextField, friendlyError } from '../components/ui';
+import { Chevron, Choice, Note, Screen, SelectField, Stamp, TextField, friendlyError } from '../components/ui';
 import { mainCurrencyLocked, type Member } from '../core/ledger';
 import { buildCsv, buildSessionsCsv } from '../lib/csv';
 import { CURRENCIES, currencyInfo, currencyLabel } from '../lib/currencies';
@@ -169,9 +169,12 @@ export function Settings() {
                 <span className="sub">{outletsOf(g.id).map((o) => o.name).join(', ') || 'No outlets'}</span>
               </span>
             </span>
-            <span className="sub" style={{ whiteSpace: 'nowrap' }}>
-              {g.currency && g.currency !== mainCurrency ? `${g.currency} · ` : ''}
-              {g.default_validity_days ? `Valid ${g.default_validity_days} days` : 'No default validity'}
+            <span className="row-end">
+              <span className="sub" style={{ whiteSpace: 'nowrap' }}>
+                {g.currency && g.currency !== mainCurrency ? `${g.currency} · ` : ''}
+                {g.default_validity_days ? `Valid ${g.default_validity_days} days` : 'No default validity'}
+              </span>
+              <Chevron />
             </span>
           </Link>
         ))}

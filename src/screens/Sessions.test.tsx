@@ -322,6 +322,35 @@ describe('Plan: next up', () => {
     await openPlan();
     expect(screen.queryByRole('heading', { name: 'Next up' })).not.toBeInTheDocument();
   });
+
+  it('excludes sessions already shown on the selected day and adds a chevron affordance on navigable rows', async () => {
+    const user = userEvent.setup();
+    await plan({ by: 'Ana', going: ['Ana', 'Cho'] });
+    await plan({ session_date: '2026-12-08', start_time: null, end_time: null });
+    await openPlan();
+
+    expect(within(screen.getByRole('region', { name: 'Next up' })).getAllByRole('link')).toHaveLength(2);
+    await user.click(day('Saturday 5 December, planned at Boulder Hall'));
+
+    const dayRegion = within(screen.getByRole('region', { name: 'Saturday 5 December' }));
+    const dayLink = dayRegion.getByRole('link');
+    expect(dayLink.querySelector('.chevron')).toHaveAttribute('aria-hidden', 'true');
+
+    const nextLinks = within(screen.getByRole('region', { name: 'Next up' })).getAllByRole('link');
+    expect(nextLinks).toHaveLength(1);
+    expect(nextLinks[0]).toHaveTextContent('Tue 8 Dec');
+    expect(nextLinks[0].querySelector('.chevron')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('omits Next up when the selected day holds the only upcoming session', async () => {
+    const user = userEvent.setup();
+    await plan({ session_date: '2026-12-05', by: 'Ana' });
+    await openPlan();
+    expect(screen.getByRole('heading', { name: 'Next up' })).toBeInTheDocument();
+
+    await user.click(day('Saturday 5 December, planned at Boulder Hall'));
+    expect(screen.queryByRole('heading', { name: 'Next up' })).not.toBeInTheDocument();
+  });
 });
 
 describe('Plan: the People chips and sessions', () => {

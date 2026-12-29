@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { gymStyle } from '../components/PunchCard';
-import { Screen, Stamp } from '../components/ui';
+import { Chevron, Screen, Stamp } from '../components/ui';
 import { formatDate, formatDayMonth, monthLabel, plural } from '../lib/dates';
 import { gymCurrency } from '../core/ledger';
 import { formatMoney } from '../lib/money';
@@ -174,6 +174,7 @@ export function History() {
                   )}
                 </span>
                 <span className="row-amount row-amount-big">{entry.amount}</span>
+                <Chevron />
               </Link>
             ))}
           </div>

@@ -313,10 +313,9 @@ try {
   same(await page.locator('.session-card').count(), 2, 'Session cards for today');
   same(await page.locator('.session-card .row-title').allTextContents(), ['Boulder Hall · East Planned', 'Boulder Hall · West Planned'], 'Today’s cards, in time order');
   const next = await region('Next up').getByRole('link').allTextContents();
-  same(next.length, 5, 'Sessions under "Next up"');
-  if (!next[0].startsWith('Boulder Hall · East') || !next[0].endsWith('2:00 pm to 4:30 pm · 2 going')) throw new Error(`Next up starts with "${next[0]}"`);
-  if (!next[2].startsWith('Cliff Lab') || !next[2].includes('time to be decided')) throw new Error(`The day-only session reads "${next[2]}"`);
-  if (!next[3].includes('7:00 pm to 9:30 pm Tokyo time')) throw new Error(`The Tokyo session reads "${next[3]}"`);
+  same(next.length, 3, 'Upcoming sessions after today under "Next up"');
+  if (!next[0].startsWith('Cliff Lab') || !next[0].includes('time to be decided')) throw new Error(`The day-only session reads "${next[0]}"`);
+  if (!next[1].includes('7:00 pm to 9:30 pm Tokyo time')) throw new Error(`The Tokyo session reads "${next[1]}"`);
   // Everyone is on: "Last climbed" ticks who climbed on each place's latest day
   // (Cho was at Boulder Hall too, but three days before Ana).
   same(await people.locator('button[aria-pressed="true"]').allTextContents(), ['Ana', 'Ben', 'Cho'], 'The People switched on');
@@ -330,7 +329,7 @@ try {
   );
   await noOverflow('Plan');
   await shot('plan-month');
-  done('Plan rings today twice (two sessions), lists both cards in time order, and "Next up" has all five sessions');
+  done('Plan rings today twice (two sessions), lists both cards in time order, and "Next up" lists the three later sessions without repeating today');
 
   await showDay(tripDay);
   const tripCell = dayCell(tripDay);
@@ -454,8 +453,9 @@ try {
   await page.goto(dayOnlyUrl);
   await heading('Session').waitFor();
   await page.getByRole('button', { name: 'Cancel session' }).click();
+  await page.getByRole('alertdialog', { name: 'Cancel this session?' }).getByRole('button', { name: 'Cancel session' }).click();
   await heading('Plan').waitFor();
-  same(await region('Next up').getByRole('link').count(), 3, 'Sessions under "Next up" after one is cancelled and one is climbed');
+  same(await region('Next up').getByRole('link').count(), 2, 'Sessions after today under "Next up" after one is cancelled');
   await showDay(dayFrom(2));
   same(await dayCell(dayFrom(2)).locator('.cal-ring').count(), 0, 'Rings on the cancelled session’s day');
   await page.goto(dayOnlyUrl);

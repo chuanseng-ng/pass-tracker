@@ -352,10 +352,13 @@ button.row:active {
 .chevron {
   flex: none;
   color: var(--faint);
-  font-size: 20px;
-  line-height: 1;
-  font-weight: 500;
-  margin-left: 2px;
+  display: block;
+}
+.row-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
 }
 
 .btn-primary {

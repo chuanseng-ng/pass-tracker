@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { gymColorVars, type GymColor } from '../lib/gymColors';
+import { Chevron } from './ui';
 
 /** Above this many passes the holes give way to a compact bar, so the page stays a sensible length. */
 export const MAX_HOLES = 150;
@@ -75,11 +76,7 @@ export function Ticket({ color, name, sub, total, left, next, to }: TicketProps)
         <div className="ticket-count">
           <strong>{left}</strong> <span className="muted">{total > 0 ? `of ${total} left` : 'left'}</span>
         </div>
-        {to && (
-          <span className="chevron" aria-hidden="true">
-            ›
-          </span>
-        )}
+        {to && <Chevron />}
       </div>
       {total > 0 && (
         <div className="ticket-holes">

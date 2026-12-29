@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Screen } from '../components/ui';
+import { Chevron, Screen } from '../components/ui';
 import { currenciesInUse, type PairDebt } from '../core/ledger';
 import { formatDate, plural } from '../lib/dates';
 import { formatMoney } from '../lib/money';
@@ -102,7 +102,10 @@ export function Settle() {
                 </span>
                 <span className="sub">{formatDate(r.paid_on)}</span>
               </span>
-              <span className="row-amount">{formatMoney(r.amount_cents, r.currency || mainCurrency)}</span>
+              <span className="row-end">
+                <span className="row-amount">{formatMoney(r.amount_cents, r.currency || mainCurrency)}</span>
+                <Chevron />
+              </span>
             </Link>
           ))}
           {repayments.length > RECENT && (
