@@ -309,7 +309,7 @@ describe('Log a use', () => {
     expect(screen.getByText(/Ana's pass, used by someone outside the group/)).toBeInTheDocument();
     expect(screen.getByText(/Ana's pass, used by Ben/)).toBeInTheDocument();
 
-    await user.selectOptions(screen.getByLabelText('Type'), 'Uses with a comment');
+    await user.selectOptions(screen.getByLabelText('Type'), 'With comment');
     expect(screen.getByText('“Sold to Jo”')).toBeInTheDocument();
     expect(screen.queryByText(/used by Ben/)).not.toBeInTheDocument();
     expect(screen.queryByText('PURCHASE')).not.toBeInTheDocument();

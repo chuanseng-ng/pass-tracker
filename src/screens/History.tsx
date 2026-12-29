@@ -105,6 +105,8 @@ export function History() {
     return grouped;
   }, [data, ledger, gym, person, kind, memberName, gymName, outletName, gymById]);
 
+  const filtered = Boolean(person || gym || kind !== 'all');
+
   return (
     <Screen title="History" eyebrow={data.group.name} tab="history" base={base}>
       <div className="filters">
@@ -134,11 +136,24 @@ export function History() {
           Type
         </label>
         <select id="filter-kind" className={`filter${kind !== 'all' ? ' filter-on' : ''}`} value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
-          <option value="all">Uses and purchases</option>
-          <option value="use">Uses only</option>
-          <option value="purchase">Purchases only</option>
-          <option value="commented">Uses with a comment</option>
+          <option value="all">All types</option>
+          <option value="use">Uses</option>
+          <option value="purchase">Purchases</option>
+          <option value="commented">With comment</option>
         </select>
+        {filtered && (
+          <button
+            type="button"
+            className="people-all"
+            onClick={() => {
+              setPerson('');
+              setGym('');
+              setKind('all');
+            }}
+          >
+            Clear
+          </button>
+        )}
       </div>
 
       {months.length === 0 && (
