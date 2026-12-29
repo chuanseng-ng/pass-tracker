@@ -1736,6 +1736,9 @@ button.row:focus-visible,
   padding: 0 20px;
   pointer-events: none;
 }
+body:has(.footer + .tabs) .toast-wrap {
+  bottom: calc(152px + env(safe-area-inset-bottom));
+}
 .toast {
   max-width: 440px;
   background: var(--selected);

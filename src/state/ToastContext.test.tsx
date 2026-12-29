@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider, useToast } from './ToastContext';
@@ -48,5 +50,10 @@ describe('ToastProvider', () => {
       vi.advanceTimersByTime(3500);
     });
     expect(screen.queryByRole('region', { name: 'Notification' })).not.toBeInTheDocument();
+  });
+
+  it('offsets the toast above Home’s stacked footer + tabs bar in styles.css', () => {
+    const css = readFileSync('src/styles.css', 'utf8');
+    expect(css).toMatch(/body:has\(\.footer\s*\+\s*\.tabs\)\s+\.toast-wrap\s*\{[^}]*bottom:\s*calc\(15[0-9]px/s);
   });
 });
