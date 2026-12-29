@@ -140,8 +140,8 @@ export function Settings() {
               aria-label={`${m.name}${m.id === viewer?.id ? ' (you)' : ''}${m.active ? '' : ' (inactive)'}: edit`}
               onClick={() => setEditingMember(editingMember === m.id ? null : m.id)}
             >
-              {m.name}
-              {m.id === viewer?.id && ' (you)'}
+              <span>{m.name}</span>
+              {m.id === viewer?.id && <span className="member-you-tag">you</span>}
             </button>
           ))}
           <button type="button" className="btn btn-dashed pill-button" onClick={() => setEditingMember(editingMember === 'new' ? null : 'new')}>
@@ -209,8 +209,8 @@ export function Settings() {
           </div>
           <div className="sub">
             {currencyLocked
-              ? `Prices or repayments are already recorded in ${currencyInfo(mainCurrency).name} (${mainCurrency}), so the group’s main currency can no longer be changed: that would change what people owe. A gym that charges another currency can have its own; open the gym above.`
-              : 'The group’s main currency. Every gym uses it unless the gym is given its own. Amounts in different currencies are kept apart and never converted.'}
+              ? `Locked to ${currencyInfo(mainCurrency).name} (${mainCurrency}) once prices or repayments exist.`
+              : 'Default currency for this group; individual gyms can override it.'}
           </div>
           <SelectField
             label="Main currency"
@@ -220,14 +220,19 @@ export function Settings() {
             onChange={changeCurrency}
             options={currencyCodes.map((code) => ({ value: code, label: currencyLabel(code) }))}
           />
+          <details className="disclosure">
+            <summary>How currency works</summary>
+            <p className="sub">
+              {currencyLocked
+                ? `Prices or repayments are already recorded in ${currencyInfo(mainCurrency).name} (${mainCurrency}), so the group’s main currency can no longer be changed: that would change what people owe. A gym that charges another currency can have its own; open the gym above.`
+                : 'The group’s main currency. Every gym uses it unless the gym is given its own. Amounts in different currencies are kept apart and never converted.'}
+            </p>
+          </details>
           {currencyError && <Note tone="warning">{currencyError}</Note>}
         </div>
         <div className="card-pad">
           <div className="row-title">Time zone</div>
-          <div className="sub">
-            The group’s home time zone. Planned session times are in it, unless the gym has its own. Changing it changes how
-            the times of sessions already planned convert for anyone in another zone.
-          </div>
+          <div className="sub">Home time zone for planned sessions unless a gym sets its own.</div>
           <SelectField
             label="Group time zone"
             hideLabel
@@ -236,6 +241,13 @@ export function Settings() {
             onChange={changeZone}
             options={timeZoneOptions([groupZone])}
           />
+          <details className="disclosure">
+            <summary>About time zones</summary>
+            <p className="sub">
+              The group’s home time zone. Planned session times are in it, unless the gym has its own. Changing it changes how
+              the times of sessions already planned convert for anyone in another zone.
+            </p>
+          </details>
           {zoneError && <Note tone="warning">{zoneError}</Note>}
         </div>
         <button type="button" className="link-row" onClick={exportCsv}>
@@ -246,13 +258,17 @@ export function Settings() {
         </button>
       </div>
 
+      <h2 className="section-title">Your calendar</h2>
+      <div className="card card-list">
+        <CalendarFeed />
+      </div>
+
       <h2 className="section-title">This device</h2>
       <div className="card card-list">
         <div className="card-pad">
           <Choice label="Appearance" options={THEME_OPTIONS} value={theme} onChange={changeTheme} layout="grid3" />
           <div className="sub">System follows your phone or computer setting. Saved on this device only.</div>
         </div>
-        <CalendarFeed />
         <Link className="link-row" to="/?start">
           Switch group or start a new one
         </Link>

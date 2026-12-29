@@ -88,12 +88,7 @@ export function CalendarFeed() {
       ) : (
         <>
           <div className="sub">
-            Your own calendar app can show the planned sessions {viewer.name} is marked Going or Interested for. Subscribe once and it
-            stays up to date. It is one-way: nothing you change in the calendar comes back here.
-          </div>
-          <div className="sub">
-            Calendar apps look for changes on their own schedule, so a new session can take a while to appear. Google Calendar can take
-            several hours.
+            Subscribe once to show the planned sessions {viewer.name} is marked Going or Interested for in your own calendar app.
           </div>
           {links ? (
             <>
@@ -118,11 +113,21 @@ export function CalendarFeed() {
               {message === 'copied' && <Note>Calendar link copied.</Note>}
               {message === 'copy-failed' && <Note tone="warning">Couldn’t copy automatically. Select the link above and copy it.</Note>}
               {message === 'reset' && <Note>New link made. The old one no longer works: subscribe again with this one.</Note>}
-              <div className="sub">
-                Anyone who has this link can see {viewer.name}’s planned sessions, and nothing else. It cannot open or change the group.
-              </div>
+              <details className="disclosure">
+                <summary>Sync timing &amp; privacy</summary>
+                <p className="sub">
+                  It is one-way: nothing you change in the calendar comes back here. Calendar apps look for changes on their own schedule,
+                  so a new session can take a while to appear. Google Calendar can take several hours.
+                </p>
+                <p className="sub">
+                  Anyone who has this link can see {viewer.name}’s planned sessions, and nothing else. It cannot open or change the group.
+                </p>
+              </details>
               {import.meta.env.DEV && (
-                <div className="sub">Development mode: the links are real, but nothing answers at this address. See “Trying the calendar feed” in the README.</div>
+                <div className="sub">
+                  Development mode: the links are real, but nothing answers at this address. See “Trying the calendar feed locally” in{' '}
+                  <code>docs/ARCHITECTURE.md</code>.
+                </div>
               )}
             </>
           ) : (
